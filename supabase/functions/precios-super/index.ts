@@ -1,4 +1,4 @@
-// Busca cada día los precios de los productos del súper (Mercadona, Dia, Alcampo y Lidl)
+// Busca cada día los precios de los productos del súper (Mercadona, Dia, Alcampo, Lidl y Consum)
 // y los guarda en precios_online. La llama pg_cron por tandas (los productos buscados hace más tiempo primero).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -55,22 +55,26 @@ function tokOk(tok: string, words: string[], n: string) {
   return n.includes(tok) || words.some((w) => w.startsWith(raiz) || (w.length >= 5 && tok.startsWith(w)));
 }
 
-function matches(name: string, busqueda: string, excluir: string | null) {
+function matches(name: string, busqueda: string, excluir: string | null, marca?: string | null) {
   const n = ua(name);
   const words = n.match(/[a-z0-9&\-]+/g) || [];
+  // marca concreta: todas sus palabras tienen que aparecer en el nombre
+  for (const t of (ua(marca || "").match(/[a-z0-9&\-]+/g) || [])) if (!tokOk(t, words, n)) return false;
   const toks = (ua(busqueda).match(/[a-z0-9&\-,%]+/g) || []).filter((t) => !STOP.has(t));
   if (!toks.every((t) => tokOk(t, words, n))) return false;
   for (const ex of ua(excluir || "").split(",").map((e) => e.trim()).filter(Boolean)) if (n.includes(ex)) return false;
   if (toks.length && !toks.some((t) => MARCAS.some((m) => t.startsWith(m)))) {
     const orig = (name || "").split(/\s+/).filter(Boolean);
-    while (orig.length > 1 && orig[0] === orig[0].toUpperCase() && /[A-ZÁÉÍÓÚÑ]/.test(orig[0])) orig.shift();
-    const primera = ua(orig[0] || "").match(/[a-z0-9]+/g) || [];
-    if (!primera.length || !tokOk(toks[0], primera, primera[0])) return false;
+    let quitada = false;
+    while (orig.length > 1 && orig[0] === orig[0].toUpperCase() && /[A-ZÁÉÍÓÚÑ]/.test(orig[0])) { orig.shift(); quitada = true; }
+    // tras la marca de Alcampo puede ir una submarca ("Baby Pañales…"): entonces vale la 1ª o la 2ª palabra
+    const primeras = orig.slice(0, quitada ? 2 : 1).map((w) => ua(w).match(/[a-z0-9]+/g)?.[0] || "").filter(Boolean);
+    if (!primeras.length || !tokOk(toks[0], primeras, primeras.join(" "))) return false;
   }
   return true;
 }
 
-const CNT = "(?:uds?|unidades|unid|piezas|panales|rollos|bolsas|lavados|dosis|ds|pastillas|capsulas|caps|huevos|toallitas|panuelos|sobres|platos|cabezales|recambios|latas|botellas|bricks|tarrinas|cajas)";
+const CNT = "(?:lv|uds?|unidades|unid|piezas|panales|rollos|bolsas|lavados|dosis|ds|pastillas|capsulas|caps|huevos|toallitas|panuelos|sobres|platos|cabezales|recambios|latas|botellas|bricks|tarrinas|cajas)";
 
 function cantidades(texto: string): { kg?: number; ud?: number } {
   const t = ua(texto).replace(/,/g, ".");
@@ -84,6 +88,9 @@ function cantidades(texto: string): { kg?: number; ud?: number } {
   if (v) out.kg = ["g", "gr", "ml"].includes(u) ? v / 1000 : u === "cl" ? v / 100 : v;
   m = t.match(new RegExp("(\\d+)\\s*" + CNT + "\\b"));
   if (m && +m[1] > 0) out.ud = +m[1];
+  else if (/(media|1\/2)\s*docena/.test(t)) out.ud = 6;
+  else if (/\bdocena\b/.test(t)) out.ud = 12;
+  else if (/\bdecena\b/.test(t)) out.ud = 10;
   else {
     m = t.match(/(?:pack|paquete|caja)\s*(?:de\s*)?-?\s*(\d+)/);
     if (m && +m[1] > 0) out.ud = +m[1];
@@ -178,13 +185,35 @@ async function lidl(q: string): Promise<Cand[]> {
   return out;
 }
 
-const TIENDAS = [mercadona, dia, alcampo, lidl];
+async function consum(q: string): Promise<Cand[]> {
+  const d = await getJSON("https://tienda.consum.es/api/rest/V1.0/catalog/product?limit=30&q=" + encodeURIComponent(q));
+  const out: Cand[] = [];
+  for (const p of d?.products || []) {
+    const pd = p.productData || {}, pr = p.priceData || {};
+    const reg = (pr.prices || []).find((x: any) => x.id === "PRICE")?.value;
+    const of = (pr.prices || []).find((x: any) => x.id === "OFFER_PRICE")?.value;
+    const v = of || reg;
+    if (!v || !(+v.centAmount > 0)) continue;
+    const precio = +v.centAmount, pu = +v.centUnitAmount || null;
+    const ut = ua(pr.unitPriceUnitType || "").replace(/^1\s*/, "");
+    const un = ut === "kg" ? "kg" : ut === "l" ? "l" : "ud";
+    const nf = of && reg ? Math.max(1, +reg.centAmount / precio) : 1;
+    const marca = pd.brand?.name ? " " + pd.brand.name.charAt(0) + pd.brand.name.slice(1).toLowerCase() : "";
+    const nombre = (pd.name || "") + marca;
+    const txt = (p.offers || []).map((o: any) => o.shortDescription || "").filter(Boolean).join("; ") || null;
+    out.push({ tienda: "Consum", nombre, formato: "", texto: (pd.description || nombre), precio, base_pu: pu, unidad: un, promo_f: 1, normal_f: nf,
+      oferta: nf > 1.001 || !!txt, oferta_txt: txt, url: pd.url || "" });
+  }
+  return out;
+}
+
+const TIENDAS = [mercadona, dia, alcampo, lidl, consum];
 
 function mejor(cands: Cand[], p: any) {
   const unidad = p.unidad || "kg";
   let best: any = null;
   for (const c of cands) {
-    if (!matches(c.nombre, p.busqueda, p.excluir)) continue;
+    if (!matches(c.nombre, p.busqueda, p.excluir, p.marca)) continue;
     const pc = preciosPorClase(c.precio, c.base_pu, c.unidad, c.texto) as Record<string, number>;
     const base = pc[unidad];
     if (!base) continue;
@@ -200,7 +229,7 @@ Deno.serve(async (req) => {
   if (!ok) return new Response("no autorizado", { status: 401 });
   const body = await req.json().catch(() => ({}));
   const limite = Math.min(+(body.limite || 60), 120);
-  let qry = sb.from("super_productos").select("id,busqueda,excluir,unidad").eq("seguir", true);
+  let qry = sb.from("super_productos").select("id,busqueda,excluir,unidad,marca").eq("seguir", true);
   if (body.ids) qry = qry.in("id", body.ids);
   else qry = qry.or(`ultima_busqueda.is.null,ultima_busqueda.lt.${new Date(Date.now() - 20 * 3600e3).toISOString()}`);
   const { data: prods, error } = await qry.order("ultima_busqueda", { ascending: true, nullsFirst: true }).limit(limite);
@@ -213,7 +242,7 @@ Deno.serve(async (req) => {
   async function worker() {
     while (cola.length) {
       const p = cola.shift()!;
-      const res = await Promise.all(TIENDAS.map((t) => t(p.busqueda).catch(() => { fallos[t.name] = (fallos[t.name] || 0) + 1; return [] as Cand[]; })));
+      const res = await Promise.all(TIENDAS.map((t) => t(p.marca ? p.busqueda + " " + p.marca : p.busqueda).catch(() => { fallos[t.name] = (fallos[t.name] || 0) + 1; return [] as Cand[]; })));
       for (const cands of res) {
         const b = mejor(cands, p);
         if (b) filas.push({ producto_id: p.id, tienda: b.tienda, fecha: hoy, nombre_web: b.nombre.slice(0, 200), formato: (b.formato || "").slice(0, 60),
@@ -221,7 +250,7 @@ Deno.serve(async (req) => {
       }
     }
   }
-  await Promise.all(Array.from({ length: 6 }, worker));
+  await Promise.all(Array.from({ length: 4 }, worker));
   if (filas.length) {
     const { error: e2 } = await sb.from("precios_online").upsert(filas, { onConflict: "producto_id,tienda,fecha" });
     if (e2) return new Response(e2.message, { status: 500 });

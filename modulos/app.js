@@ -158,12 +158,27 @@ async function pickCat(tipo,cb){
 
 $('#fab').onclick=()=>movForm(null,route);
 
+/* ---------- próxima revisión de coches ---------- */
+function revInfo(v,kmAct){if(!v.prox_rev_fecha&&!v.prox_rev_km)return null;
+  const dias=v.prox_rev_fecha?Math.round((new Date(v.prox_rev_fecha+'T12:00:00')-new Date())/864e5):null;
+  const kmF=v.prox_rev_km&&kmAct!=null?(+v.prox_rev_km)-kmAct:null;
+  const urg=(dias!=null&&dias<=0)||(kmF!=null&&kmF<=0)?'ya':(dias!=null&&dias<=60)||(kmF!=null&&kmF<=2000)?'pronto':'ok';
+  const t=[];if(dias!=null)t.push(dias<=0?'fecha pasada':dias<62?`faltan ${dias} días`:`faltan ${Math.round(dias/30.44)} meses`);if(kmF!=null)t.push(kmF<=0?'km superados':`faltan ${n2(kmF,0)} km`);
+  return {dias,kmF,urg,txt:t.join(' · ')}}
+function revCard(v,kmAct){const r=revInfo(v,kmAct);if(!r)return '';const col=r.urg==='ya'?'#e5484d':r.urg==='pronto'?'#f0a030':'#2bb673';
+  return `<div class="card" style="border-left:5px solid ${col}"><h3>🔧 Próxima revisión${r.urg==='ya'?' · ¡toca ya!':r.urg==='pronto'?' · se acerca':''}</h3>
+   <p style="margin:4px 0">${v.prox_rev_fecha?'<b>'+MESL[+v.prox_rev_fecha.slice(5,7)-1]+' de '+v.prox_rev_fecha.slice(0,4)+'</b>':''}${v.prox_rev_fecha&&v.prox_rev_km?' o ':''}${v.prox_rev_km?'<b>'+n2(v.prox_rev_km,0)+' km</b>':''}${v.prox_rev_fecha&&v.prox_rev_km?' (lo que llegue antes)':''}</p>
+   <p class="muted" style="margin:4px 0">${esc(r.txt)}${kmAct!=null?' · ahora '+n2(kmAct,0)+' km':''}</p>${v.prox_rev_que?`<p style="margin:4px 0">${esc(v.prox_rev_que)}</p>`:''}</div>`}
 async function inicio(){
   const y=new Date().getFullYear(),m=new Date().getMonth()+1;
   const ini=`${y}-${String(m).padStart(2,'0')}-01`;
   const [mov,res]=await Promise.all([
     q(sb.from('movimientos').select('*').gte('fecha',ini).order('fecha',{ascending:false}).limit(1000)),
     q(sb.from('v_resumen_mensual').select('*').gte('anio',y-1))]);
+  let avis='';try{const VR=VEH.filter(v=>v.activo&&(v.prox_rev_fecha||v.prox_rev_km));if(VR.length){const ids=VR.map(v=>v.id);
+    const [e1,e2]=await Promise.all([q(sb.from('vehiculo_energia').select('vehiculo_id,km').in('vehiculo_id',ids).not('km','is',null).order('km',{ascending:false}).limit(200)),q(sb.from('vehiculo_mantenimiento').select('vehiculo_id,km').in('vehiculo_id',ids).not('km','is',null).order('km',{ascending:false}).limit(200))]);
+    avis=VR.map(v=>{const ks=[...e1,...e2].filter(r=>r.vehiculo_id===v.id).map(r=>+r.km);const r=revInfo(v,ks.length?Math.max(...ks):null);
+      return r&&r.urg!=='ok'?`<a class="card" href="#coches" data-cv="${v.id}" style="display:block;border-left:5px solid ${r.urg==='ya'?'#e5484d':'#f0a030'};text-decoration:none;color:inherit">🔧 <b>${esc(v.nombre)}</b>: ${r.urg==='ya'?'toca la revisión':'se acerca la revisión'} <span class="muted">(${esc(r.txt)})</span></a>`:''}).join('')}}catch(e){}
   const tipo=id=>CATS.find(c=>c.id===id)?.tipo;
   const g=-mov.filter(x=>tipo(x.categoria_id)==='gasto').reduce((a,b)=>a+ +b.importe,0);
   const i=mov.filter(x=>tipo(x.categoria_id)==='ingreso').reduce((a,b)=>a+ +b.importe,0);
@@ -174,14 +189,14 @@ async function inicio(){
   const top=Object.entries(grupos).sort((a,b)=>b[1]-a[1]).slice(0,8);const tmax=top[0]?.[1]||1;
   const ult=Array.from({length:12},(_,k)=>{const d=new Date(y,m-12+k,1);const kk=d.getFullYear()*100+d.getMonth()+1;return {l:MES[d.getMonth()],v:porMes[kk]?.g||0}});
   $('#hSub').textContent=MESL[m-1]+' de '+y;
-  $('#view').innerHTML=`<div class="grid">
+  $('#view').innerHTML=`${avis}<div class="grid">
     <div class="card kpi"><small>Gastado este mes</small><div class="fig-n neg">${eur(g)}</div><small>Media últimos 12 meses: ${eur(mediaG)}</small></div>
     <div class="card kpi"><small>Ingresos este mes</small><div class="fig-n pos">${eur(i)}</div><small>&nbsp;</small></div>
     <div class="card kpi"><small>Ahorro del mes</small><div class="fig-n ${i-g>=0?'pos':'neg'}">${eur(i-g)}</div><small>${g>mediaG&&mediaG?'Vas por encima de tu media':'Por debajo de tu media'}</small></div></div>
     <div class="card"><h3>Gastos de los últimos 12 meses</h3><div class="fig" id="figU"></div></div>
     <div class="card"><h3>En qué se va este mes</h3>${top.map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><b>${eur(v)}</b></div><div class="bar acc" style="width:${(v/tmax*100).toFixed(1)}%"></div></div>`).join('')||'<p class="muted">Aún no hay gastos este mes.</p>'}</div>
     <div class="card"><h3>Últimos movimientos</h3><div class="list" id="lstU">${mov.slice(0,8).map((x,k)=>itemMov(x,k)).join('')||'<p class="muted">Nada apuntado este mes.</p>'}</div></div>`;
-  bars($('#figU'),ult,{color:'var(--acc)'});
+  document.querySelectorAll('[data-cv]').forEach(a=>a.onclick=()=>{st.cv=+a.dataset.cv;save()});bars($('#figU'),ult,{color:'var(--acc)'});
   $('#lstU').onclick=e=>{const it=e.target.closest('[data-k]');if(it)movForm(mov[+it.dataset.k],route)};
 }
 function itemMov(x,k){const c=CATS.find(c=>c.id===x.categoria_id);const cu=CTAS.find(c=>c.id===x.cuenta_id);
@@ -555,7 +570,8 @@ async function coches(){
   const FV=[{k:'nombre',label:'Nombre'},{k:'marca',label:'Marca'},{k:'modelo',label:'Modelo'},{k:'version',label:'Versión / motor'},{k:'anio',label:'Año de fabricación',type:'number'},{k:'matricula',label:'Matrícula'},
     {k:'combustible',label:'Combustible',type:'select',opts:['gasolina','diésel','eléctrico','híbrido'].map(x=>({v:x,t:x}))},{k:'fecha_compra',label:'Fecha de compra',type:'date'},{k:'km_compra',label:'Km al comprarlo',type:'number'},
     {k:'precio_compra',label:'Precio de compra €',type:'number'},{k:'fecha_baja',label:'Fecha de venta / baja',type:'date'},{k:'activo',label:'Coche en uso (si no, va al archivo)',type:'check'},
-    {k:'caracteristicas',label:'Características (potencia, batería, autonomía, color…)',type:'area'},{k:'notas',label:'Notas',type:'area'}];
+    {k:'caracteristicas',label:'Características (potencia, batería, autonomía, color…)',type:'area'},{k:'notas',label:'Notas',type:'area'},
+    {k:'prox_rev_fecha',label:'Próxima revisión: fecha',type:'date'},{k:'prox_rev_km',label:'Próxima revisión: km',type:'number'},{k:'prox_rev_que',label:'Próxima revisión: qué hay que hacer',type:'area'}];
   const FE=[{k:'fecha',label:'Fecha',type:'date'},{k:'tipo',label:'Tipo',type:'select',opts:['Compra','Ayuda / subvención','Cargador','Ingreso','Venta','Otro'].map(x=>({v:x,t:x}))},{k:'concepto',label:'Concepto',wide:true},{k:'importe',label:'Importe € (ayudas e ingresos en negativo)',type:'number'},{k:'notas',label:'Notas',type:'area'}];
   const FM=[{k:'fecha',label:'Fecha',type:'date'},{k:'km',label:'Km',type:'number'},{k:'importe',label:'Importe €',type:'number'},{k:'accion',label:'Qué se hizo',wide:true},{k:'taller',label:'Taller'},{k:'notas',label:'Notas',type:'area'}];
   const FR=[{k:'fecha',label:'Fecha',type:'date'},{k:'km',label:'Km del coche',type:'number'},{k:'lugar',label:'Gasolinera / cargador'},{k:'litros',label:'Litros',type:'number'},{k:'kwh',label:'kWh',type:'number'},{k:'importe',label:'Importe €',type:'number'},{k:'notas',label:'Notas'}];
@@ -571,6 +587,7 @@ async function coches(){
         ${dato('🛣️ Km al comprarlo',kmIni!=null?n2(kmIni,0):null)}${dato('📍 Km actuales',kmAct!=null?n2(kmAct,0):null)}${veh.fecha_baja?dato('👋 Baja',fdate(veh.fecha_baja)):''}</div>
       ${veh.caracteristicas?`<p style="margin:10px 0 0;white-space:pre-line">${esc(veh.caracteristicas)}</p>`:''}${veh.notas?`<p style="margin:8px 0 0;opacity:.9">${esc(veh.notas)}</p>`:''}
       <div style="margin-top:10px"><button class="btn sm" id="bEdV">✏️ Editar ficha</button></div></div>
+    ${veh.activo?revCard(veh,kmAct):''}
     <div class="grid">
       <div class="card kpi"><small>Lo que lleva costando en total</small><div class="fig-n">${eur(total)}</div><small>compra, taller, ${elec?'luz':'gasolina'}, seguros e impuestos</small></div>
       <div class="card kpi"><small>Coste total por km</small><div class="fig-n">${kmHechos>0?n2(total/kmHechos,2)+' €':'—'}</div><small>${kmHechos>0?n2(kmHechos,0)+' km hechos':''}</small></div>

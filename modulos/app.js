@@ -433,21 +433,21 @@ async function vivienda(){
   const FR=[{k:'n_cuota',label:'Nº cuota',type:'number'},{k:'fecha',label:'Fecha',type:'date'},{k:'tipo_interes',label:'Tipo de interés %',type:'number'},{k:'cuota',label:'Cuota total €',type:'number'},{k:'capital',label:'Capital amortizado €',type:'number'},{k:'intereses',label:'Intereses €',type:'number'},{k:'pendiente',label:'Capital pendiente €',type:'number'},{k:'notas',label:'Notas',type:'area'}];
   const tg={};GR.forEach(g=>tg[g[0]]=gas.filter(r=>r.grupo===g[0]));
   const totG=S(gas,r=>r.importe);
-  const recC=S(rec,r=>r.capital),recI=S(rec,r=>r.intereses);
+  const T0=hoy(),recP=rec.filter(r=>!r.fecha||r.fecha<=T0),recF=rec.filter(r=>r.fecha&&r.fecha>T0);const recC=S(recP,r=>r.capital),recI=S(recP,r=>r.intereses),futI=S(recF,r=>r.intereses);
   const pagTot=Object.values(pagY).reduce((s,v)=>s+v,0);
-  const ult=rec.find(r=>r.pendiente!=null);
+  const ult=recP.find(r=>r.pendiente!=null);
   const hipCard=()=>{
-    const recTab=h?crudTable({table:'hipoteca_recibos',title:'recibo',rows:rec,fields:FR,reload:vivienda,cols:[{label:'Nº',k:'n_cuota'},{label:'Fecha',f:r=>fdate(r.fecha)},{label:'Tipo',n:1,f:r=>r.tipo_interes!=null?n2(r.tipo_interes,3)+' %':''},{label:'Cuota',n:1,f:r=>eur(r.cuota)},{label:'Capital',n:1,h:1,f:r=>eur(r.capital)},{label:'Intereses',n:1,f:r=>eur(r.intereses)},{label:'Pendiente',n:1,h:1,f:r=>eur(r.pendiente)}]}):'';
+    const recTab=h?crudTable({table:'hipoteca_recibos',title:'recibo',rows:st.hfut?rec:recP,fields:FR,reload:vivienda,cols:[{label:'Nº',k:'n_cuota'},{label:'Fecha',f:r=>fdate(r.fecha)+(r.fecha>T0?' <span class="muted">·</span>':'')},{label:'Tipo',n:1,f:r=>r.tipo_interes!=null?n2(r.tipo_interes,3)+' %':''},{label:'Cuota',n:1,f:r=>eur(r.cuota)},{label:'Capital',n:1,h:1,f:r=>eur(r.capital)},{label:'Intereses',n:1,f:r=>eur(r.intereses)},{label:'Pendiente',n:1,h:1,f:r=>eur(r.pendiente)}]}):'';
     const yrs=Object.keys(pagY).sort();
     return `<div class="lz vg" data-o="hip" style="--c:#f05a5a"><div class="lz1"><div><span class="vgi">💶</span><b>Hipoteca</b></div><div class="amt">${eur(pagTot||S(rec,r=>r.cuota))}</div></div>
-     <div class="lz2 muted">${h&&h.nombre?esc(h.nombre)+' · ':''}${h&&h.capital?eur(h.capital)+' prestados · ':''}${h&&h.cuotas?h.cuotas+' cuotas · ':''}pagado según el banco${recI?' · '+eur(recI)+' de intereses en '+rec.length+' recibos con desglose':''}</div>
+     <div class="lz2 muted">${h&&h.nombre?esc(h.nombre)+' · ':''}${h&&h.capital?eur(h.capital)+' prestados · ':''}${h&&h.cuotas?h.cuotas+' cuotas · ':''}pagado según el banco${recI?' · '+eur(recI)+' de intereses pagados en '+recP.length+' recibos con desglose':''}</div>
      <div class="dwrap" hidden><div class="det">
       ${h?`<table class="dt"><tbody>${[['Banco',esc(h.banco||'—')],['Capital',eur(h.capital)||'—'],['Firma',fdate(h.fecha_firma)||'—'],['Primera cuota',fdate(h.primera_cuota)||'—'],['Cuotas',h.cuotas||'—'],['Capital pendiente (último dato)',ult?eur(ult.pendiente)+' <span class="muted">('+fdate(ult.fecha)+')</span>':'—']].map(([a,b])=>`<tr><td>${a}</td><td class="n">${b}</td></tr>`).join('')}</tbody></table>
        ${h.condiciones?`<p class="muted">📋 ${esc(h.condiciones)}</p>`:''}${h.notas?`<p class="muted">📝 ${esc(h.notas)}</p>`:''}<button class="btn sm" data-eh="1">Editar datos del préstamo</button>`:''}
       <h4>Pagado cada año (cargos del banco)</h4><div class="fig" id="figH" style="height:150px"></div>
       <table class="dt"><tbody>${yrs.slice().reverse().map(y=>`<tr><td>${y}</td><td class="n">${eur(pagY[y])}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="n"><b>${eur(pagTot)}</b></td></tr></tbody></table>
-      <h4>Recibos con desglose (capital e intereses)</h4>${rec.length?`<p class="muted">${rec.length} recibos · capital ${eur(recC)} · intereses ${eur(recI)}</p>`:''}
-      <div class="tools"><span class="muted">Toca un recibo para editarlo</span>${h?addBtn('+ Recibo','Nuevo recibo de hipoteca · '+c,'hipoteca_recibos',FR,vivienda,{hipoteca_id:h.id,n_cuota:rec.length?(Math.max(...rec.map(r=>r.n_cuota||0))+1):1}):''}</div>${recTab}
+      <h4>Recibos con desglose (capital e intereses)</h4>${rec.length?`<p class="muted">Pagados hasta hoy: ${recP.length} recibos · capital ${eur(recC)} · intereses ${eur(recI)}${recF.length?`<br>Quedan ${recF.length} recibos (hasta ${fdate(recF[0].fecha)}) · intereses por pagar ${eur(futI)} · total intereses del préstamo ${eur(recI+futI)}`:''}</p>`:''}
+      <div class="tools"><span class="muted">Toca un recibo para editarlo</span>${recF.length?`<button class="btn sm" data-hf="1">${st.hfut?'Ocultar recibos futuros':'Ver también los '+recF.length+' recibos futuros'}</button>`:''}${h?addBtn('+ Recibo','Nuevo recibo de hipoteca · '+c,'hipoteca_recibos',FR,vivienda,{hipoteca_id:h.id,n_cuota:rec.length?(Math.max(...rec.map(r=>r.n_cuota||0))+1):1}):''}</div>${recTab}
      </div></div></div>`};
   const gcard=([g,ic,col,desc])=>{const rows=tg[g];if(!rows.length&&g==='Otros')return '';const t=S(rows,r=>r.importe);
     return `<div class="lz vg" data-o="${esc(g)}" style="--c:${col}"><div class="lz1"><div><span class="vgi">${ic}</span><b>${esc(g)}</b></div><div class="amt">${rows.length?eur(t):'—'}</div></div>
@@ -464,10 +464,11 @@ async function vivienda(){
    <p class="muted">Toca cada apartado para ver y editar sus datos.</p>
    <div id="vvl">${GR.map(gcard).join('')}${hipCard()}</div>`;
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{st.vc=b.dataset.c;save();vivienda()});
-  $('#vvl').onclick=e=>{if(e.target.closest('[data-eh]')){openForm({title:'Hipoteca · '+c,fields:FH,values:h,onSave:async o=>{await q(sb.from('hipotecas').update(o).eq('id',h.id));vivienda()}});return}
+  $('#vvl').onclick=e=>{if(e.target.closest('[data-hf]')){st.hfut=!st.hfut;st.hfOpen=1;save();vivienda();return}if(e.target.closest('[data-eh]')){openForm({title:'Hipoteca · '+c,fields:FH,values:h,onSave:async o=>{await q(sb.from('hipotecas').update(o).eq('id',h.id));vivienda()}});return}
     if(e.target.closest('.det'))return;
     const cd=e.target.closest('[data-o]');if(cd){const d=cd.querySelector('.dwrap');d.hidden=!d.hidden;cd.classList.toggle('open',!d.hidden);
       if(cd.dataset.o==='hip'&&!d.hidden){const ys=Object.keys(pagY).sort();bars($('#figH'),ys.map(k=>({l:"'"+String(k).slice(2),v:pagY[k]})),{color:'#f05a5a'})}}};
+  if(st.hfOpen){st.hfOpen=0;const cd=document.querySelector('#vvl [data-o="hip"] .lz1');if(cd)cd.click()}
 }
 
 async function clima(){

@@ -422,11 +422,17 @@ async function vivienda(){
   const rec=h?await q(sb.from('hipoteca_recibos').select('*').eq('hipoteca_id',h.id).order('fecha',{ascending:false}).limit(1000)):[];
   const HC={Quintanar:{rh:['HIPOTECA','Hipoteca','Hipoteca Quintanar'],cat:1},Rivas:{rh:['Hipoteca RIVAS'],cat:10}}[c];
   const [rh,mv]=await Promise.all([q(sb.from('resumen_historico').select('anio,importe').in('concepto',HC.rh)),q(sb.from('movimientos').select('fecha,importe').eq('categoria_id',HC.cat))]);
+  const IMP={Quintanar:{rh:{'IBI Quintanar':'IBI','IBI. Quintanar':'IBI','Basura Quintanar':'Basura','VADO Quinranar':'Vado'},cat:{4:'IBI',5:'Basura',6:'Vado'}},
+    Rivas:{rh:{'IBI y Basura RIVAS':'IBI + basura','IBI + Basura RIVAS':'IBI + basura','IBI + Basura + Coche':'IBI + basura (+ coche)'},cat:{20:'IBI + basura (+ coche)'}}}[c];
+  const [irh,imv]=await Promise.all([q(sb.from('resumen_historico').select('anio,concepto,importe').in('concepto',Object.keys(IMP.rh))),q(sb.from('movimientos').select('fecha,importe,categoria_id').in('categoria_id',Object.keys(IMP.cat).map(Number)))]);
+  const impY={},impK=new Set(),seenY={};
+  irh.forEach(r=>{const k=IMP.rh[r.concepto];if(!k)return;impK.add(k);const o=impY[r.anio]=impY[r.anio]||{};o[k]=(o[k]||0)+Math.abs(+r.importe||0);seenY[r.anio+'|'+k]=1});
+  imv.forEach(r=>{const y=+r.fecha.slice(0,4),k=IMP.cat[r.categoria_id];if(!k||seenY[y+'|'+k])return;impK.add(k);const o=impY[y]=impY[y]||{};o[k]=(o[k]||0)+Math.abs(+r.importe||0)});
   const pagY={};rh.forEach(r=>pagY[r.anio]=(pagY[r.anio]||0)+Math.abs(+r.importe||0));
   const mvY={};mv.forEach(r=>{const y=+r.fecha.slice(0,4);mvY[y]=(mvY[y]||0)+Math.abs(+r.importe||0)});
   Object.keys(mvY).forEach(y=>{if(!pagY[y])pagY[y]=mvY[y]});
   const S=(a,f)=>a.reduce((s,r)=>s+(+f(r)||0),0);
-  const GR=[['Compra','🏠','#f0a030','Precio de la vivienda'],['Gastos de compraventa','📜','#7b61ff','Notaría, registro, impuestos y gestoría de la compra'],['Gastos de hipoteca','🏦','#22a2d6','Tasación, notaría, registro e impuestos de la hipoteca'],['Reformas y mejoras','🔨','#2bb673','Obras y arreglos'],['Muebles y equipamiento','🛋️','#e0569b','Muebles, cocina, electrodomésticos…'],['Otros','📦','#8a8f98','Otros gastos de la casa']];
+  const GR=[['Compra','🏠','#f0a030','Precio de la vivienda'],['Gastos de compraventa','📜','#7b61ff','Notaría, registro, impuestos y gestoría de la compra'],['Gastos de hipoteca','🏦','#22a2d6','Tasación, notaría, registro e impuestos de la hipoteca'],['Reformas y mejoras','🔨','#2bb673','Obras y arreglos'],['Muebles y equipamiento','🛋️','#e0569b','Muebles, cocina, electrodomésticos…'],['Otros','📦','#8a8f98','Otros gastos de la casa'],['Impuestos y tasas','🏛️','#c08a2b','IBI, basura, vado… (recibos)']];
   const FG=[{k:'casa',label:'Vivienda',type:'select',opts:['Quintanar','Rivas'].map(v=>({v,t:v}))},{k:'grupo',label:'Apartado',type:'select',opts:GR.map(g=>({v:g[0],t:g[0]}))},{k:'concepto',label:'Concepto',wide:true},
     {k:'importe',label:'Importe €',type:'number'},{k:'fecha',label:'Fecha',type:'date'},{k:'anio',label:'Año',type:'number'},{k:'notas',label:'Notas',type:'area'}];
   const FH=[{k:'nombre',label:'Nombre',wide:true},{k:'banco',label:'Banco'},{k:'capital',label:'Capital prestado €',type:'number'},{k:'fecha_firma',label:'Fecha de firma',type:'date'},{k:'primera_cuota',label:'Primera cuota',type:'date'},{k:'cuotas',label:'Nº de cuotas',type:'number'},{k:'condiciones',label:'Condiciones (tipo, diferencial, comisiones…)',type:'area'},{k:'notas',label:'Notas',type:'area'}];
@@ -449,6 +455,17 @@ async function vivienda(){
       <h4>Recibos con desglose (capital e intereses)</h4>${rec.length?`<p class="muted">Pagados hasta hoy: ${recP.length} recibos · capital ${eur(recC)} · intereses ${eur(recI)}${recF.length?`<br>Quedan ${recF.length} recibos (hasta ${fdate(recF[0].fecha)}) · intereses por pagar ${eur(futI)} · total intereses del préstamo ${eur(recI+futI)}`:''}</p>`:''}
       <div class="tools"><span class="muted">Toca un recibo para editarlo</span>${recF.length?`<button class="btn sm" data-hf="1">${st.hfut?'Ocultar recibos futuros':'Ver también los '+recF.length+' recibos futuros'}</button>`:''}${h?addBtn('+ Recibo','Nuevo recibo de hipoteca · '+c,'hipoteca_recibos',FR,vivienda,{hipoteca_id:h.id,n_cuota:rec.length?(Math.max(...rec.map(r=>r.n_cuota||0))+1):1}):''}</div>${recTab}
      </div></div></div>`};
+  const impCard=()=>{const g='Impuestos y tasas',rows=tg[g]||[];const ys=Object.keys(impY).sort();const ks=[...impK];const ty=y=>Object.values(impY[y]||{}).reduce((a,b)=>a+b,0);
+    const cy=new Date().getFullYear();const lastFull=ys.filter(y=>+y<cy).pop();const totI=ys.reduce((a,y)=>a+ty(y),0);
+    return `<div class="lz vg" data-o="imp" style="--c:#c08a2b"><div class="lz1"><div><span class="vgi">🏛️</span><b>Impuestos y tasas</b></div><div class="amt">${lastFull?eur(ty(lastFull)):'—'}</div></div>
+     <div class="lz2 muted">${lastFull?'Pagado en '+lastFull+' · ':''}${ks.join(', ')||'IBI, basura, vado…'} · ${ys.length?eur(totI)+' desde '+ys[0]:'sin datos todavía'}</div>
+     <div class="dwrap" hidden><div class="det">
+      <h4>Pagado cada año (cargos del banco)</h4><div class="fig" id="figI" style="height:140px"></div>
+      <div class="scroll"><table class="dt"><thead><tr><th>Año</th>${ks.map(k=>`<th class="n">${esc(k)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
+       ${ys.slice().reverse().map(y=>`<tr><td>${y}${+y===cy?' <span class="muted">(en curso)</span>':''}</td>${ks.map(k=>`<td class="n">${impY[y][k]?eur(impY[y][k]):''}</td>`).join('')}<td class="n"><b>${eur(ty(y))}</b></td></tr>`).join('')||'<tr><td class="muted">Sin cargos</td></tr>'}</tbody></table></div>
+      ${c==='Rivas'?'<p class="muted">En Rivas el Ayuntamiento cobra junto IBI y basura; en 2024-2025 el apunte incluía también el impuesto del coche.</p>':''}
+      <h4>Recibos con detalle</h4>${crudTable({table:'vivienda_gastos',title:'recibo',rows,fields:FG,reload:vivienda,cols:[{label:'Concepto',f:r=>esc(r.concepto)+(r.notas?` <span class="muted">· ${esc(r.notas)}</span>`:'')},{label:'Fecha',h:1,f:r=>r.fecha?fdate(r.fecha):(r.anio||'')},{label:'Importe',n:1,f:r=>r.importe!=null?eur(r.importe):'—'}]})}
+      <div class="tools"><span class="muted">Añade aquí recibos con su desglose (IBI, basura, vado, plusvalía…)</span>${addBtn('+ Recibo','Impuesto o tasa · '+c,'vivienda_gastos',FG,vivienda,{casa:c,grupo:g,anio:cy})}</div></div></div></div>`};
   const gcard=([g,ic,col,desc])=>{const rows=tg[g];if(!rows.length&&g==='Otros')return '';const t=S(rows,r=>r.importe);
     return `<div class="lz vg" data-o="${esc(g)}" style="--c:${col}"><div class="lz1"><div><span class="vgi">${ic}</span><b>${esc(g)}</b></div><div class="amt">${rows.length?eur(t):'—'}</div></div>
      <div class="lz2 muted">${rows.length?rows.length+' apuntes':'Sin datos todavía'} · ${esc(desc)}</div>
@@ -462,12 +479,12 @@ async function vivienda(){
     <div class="card kpi"><small>Hipoteca pagada</small><div class="fig-n">${eur(pagTot)}</div><small>${ult?'Pendiente '+eur(ult.pendiente)+' en '+ult.fecha.slice(0,4):'cargos del banco'}</small></div>
     <div class="card kpi"><small>Total invertido en la casa</small><div class="fig-n">${eur(compra+gcv+ref)}</div><small>compra + gastos + reformas (sin contar intereses)</small></div></div>
    <p class="muted">Toca cada apartado para ver y editar sus datos.</p>
-   <div id="vvl">${GR.map(gcard).join('')}${hipCard()}</div>`;
+   <div id="vvl">${GR.filter(g=>g[0]!=='Impuestos y tasas').map(gcard).join('')}${impCard()}${hipCard()}</div>`;
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{st.vc=b.dataset.c;save();vivienda()});
   $('#vvl').onclick=e=>{if(e.target.closest('[data-hf]')){st.hfut=!st.hfut;st.hfOpen=1;save();vivienda();return}if(e.target.closest('[data-eh]')){openForm({title:'Hipoteca · '+c,fields:FH,values:h,onSave:async o=>{await q(sb.from('hipotecas').update(o).eq('id',h.id));vivienda()}});return}
     if(e.target.closest('.det'))return;
     const cd=e.target.closest('[data-o]');if(cd){const d=cd.querySelector('.dwrap');d.hidden=!d.hidden;cd.classList.toggle('open',!d.hidden);
-      if(cd.dataset.o==='hip'&&!d.hidden){const ys=Object.keys(pagY).sort();bars($('#figH'),ys.map(k=>({l:"'"+String(k).slice(2),v:pagY[k]})),{color:'#f05a5a'})}}};
+      if(cd.dataset.o==='imp'&&!d.hidden){const ys=Object.keys(impY).sort();bars($('#figI'),ys.map(k=>({l:"'"+String(k).slice(2),v:Object.values(impY[k]).reduce((a,b)=>a+b,0)})),{color:'#c08a2b'})}if(cd.dataset.o==='hip'&&!d.hidden){const ys=Object.keys(pagY).sort();bars($('#figH'),ys.map(k=>({l:"'"+String(k).slice(2),v:pagY[k]})),{color:'#f05a5a'})}}};
   if(st.hfOpen){st.hfOpen=0;const cd=document.querySelector('#vvl [data-o="hip"] .lz1');if(cd)cd.click()}
 }
 

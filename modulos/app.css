@@ -202,3 +202,7 @@ details.card>summary{cursor:pointer}
 .sacts button:hover{background:var(--bg)}.sacts button.conf{width:auto;padding:0 8px;font-size:13px;font-weight:700;color:#fff;background:var(--bad)}
 .smarca{font-size:12px;font-weight:700;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:1px 6px;vertical-align:middle}
 @media(max-width:520px){.sitem{grid-template-columns:6px 1fr auto;gap:8px}.sitem .sbadge{display:none}.sitem .sacts{grid-column:2/-1;justify-content:flex-end;margin-top:-6px}.sitem .snow{grid-column:3}}
+.lz.vg{border-left:4px solid var(--c)}
+.vgi{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:color-mix(in srgb,var(--c) 18%,transparent);margin-right:8px;font-size:15px}
+.lz .det .tools{margin-top:8px}
+.lz.vg .lz1{gap:8px}.lz.vg .lz1>div:first-child{min-width:0;flex:1}.lz.vg .amt{white-space:nowrap}

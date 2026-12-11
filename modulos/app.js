@@ -203,19 +203,40 @@ function itemMov(x,k){const c=CATS.find(c=>c.id===x.categoria_id);const cu=CTAS.
   return `<div class="it" data-k="${k}"><div><div>${esc(c?.nombre||'—')}</div><div class="muted">${fdate(x.fecha)} · ${esc(cu?.nombre||'')}${x.nota?' · '+esc(x.nota):''}</div></div><div class="amt ${x.importe<0?'neg':'pos'}">${eur(x.importe)}</div></div>`}
 
 async function movs(){
-  const ini=`${st.anio}-${String(st.mes).padStart(2,'0')}-01`;const fin=new Date(st.anio,st.mes,1);const fs=`${fin.getFullYear()}-${String(fin.getMonth()+1).padStart(2,'0')}-01`;
-  const mov=await q(sb.from('movimientos').select('*').gte('fecha',ini).lt('fecha',fs).order('fecha',{ascending:false}).limit(2000));
-  $('#hSub').textContent=MESL[st.mes-1]+' de '+st.anio;
+  {const R=await all('v_resumen_mensual',b=>b.gte('anio',new Date().getFullYear()-4));const m={};
+    R.forEach(r=>{const k=r.anio*100+r.mes;m[k]=m[k]||{i:0,g:0};m[k][r.tipo==='gasto'?'g':'i']+= +r.importe});var RM=m}
+const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
+  const keys=[];{let y=now.getFullYear(),mm=now.getMonth()+1;for(let n=0;n<36;n++){keys.unshift(y*100+mm);mm--;if(mm<1){mm=12;y--}}}
+  const prevK=(k,n)=>{let y=Math.floor(k/100),mm=k%100-n;while(mm<1){mm+=12;y--}return y*100+mm};
+  const media=k=>{const ks=[];for(let n=1;n<=12;n++){const p=prevK(k,n);if(RM[p])ks.push(RM[p])}if(!ks.length)return null;const L=ks.length;const i=ks.reduce((a,b)=>a+b.i,0)/L,g=ks.reduce((a,b)=>a+b.g,0)/L;return{i,g,a:i-g,n:L}};
+  const card=k=>{const d=RM[k]||{i:0,g:0},a=d.i-d.g,mm=k%100,y=Math.floor(k/100),M=media(k),cur=k===kNow;
+    const pct=d.i?Math.round(a/d.i*100):null;
+    return `<div class="mc" data-k="${k}"><div class="mc-h"><b>${MESL[mm-1]} ${y}</b>${cur?'<span class="mc-tag">hasta hoy</span>':''}</div>
+     <div class="mc-r ing"><span>Ingresos</span><b>${eur(d.i)}</b></div><div class="mc-r gas"><span>Gastos</span><b>${eur(d.g)}</b></div>
+     <div class="mc-r aho"><span>Ahorro${pct!=null?` <small>(${pct} %)</small>`:''}</span><b>${eur(a)}</b></div>
+     ${M?`<div class="mc-m"><div class="mc-mt">Media de los ${M.n} meses anteriores</div><div class="mc-mg"><span class="ing">${eur(M.i)}</span><span class="gas">${eur(M.g)}</span><span class="aho">${eur(M.a)}</span></div>
+       <div class="mc-cmp">${cur?'Llevas':'Fue'} ${a>=M.a?'<b class="ing">'+eur(a-M.a)+' más</b>':'<b class="gas">'+eur(M.a-a)+' menos</b>'} de ahorro que la media</div></div>`:''}</div>`};
+  const selK=st.anio*100+st.mes;
+  $('#view').innerHTML=`<div class="mcar-w"><div class="mcar" id="mCar">${keys.map(card).join('')}</div><div class="muted mcar-hint">← desliza para ver meses anteriores</div></div>
+    <div class="tools"><select id="mCat"><option value="">Todas las categorías</option>${CATS.map(c=>`<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</select><input id="mBus" placeholder="Buscar en notas o categoría"></div>
+    <div class="card list" id="mLst"></div>`;
+  const car=$('#mCar');const go=k=>{const el=car.querySelector(`[data-k="${k}"]`)||car.lastElementChild;car.scrollLeft=el.offsetLeft-car.offsetLeft-(car.clientWidth-el.clientWidth)/2};
+  go(selK);
+  let mov=[],tmo,cargando=0;
   const draw=()=>{const t=($('#mBus').value||'').toLowerCase(),cf=$('#mCat').value;
     const L=mov.filter(x=>(!cf||x.categoria_id==cf)&&(!t||(CATS.find(c=>c.id===x.categoria_id)?.nombre+' '+(x.nota||'')).toLowerCase().includes(t)));
     const tot=L.reduce((a,b)=>a+ +b.importe,0);
-    $('#mLst').innerHTML=`<p class="muted">${L.length} movimientos · saldo ${eur(tot)}</p>`+L.map(x=>itemMov(x,mov.indexOf(x))).join('')};
-  $('#view').innerHTML=`<div class="tools"><button class="btn sm" id="mPrev">‹ Mes anterior</button><button class="btn sm" id="mNext">Mes siguiente ›</button>
-    <select id="mCat"><option value="">Todas las categorías</option>${CATS.map(c=>`<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</select><input id="mBus" placeholder="Buscar en notas o categoría"></div>
-    <div class="card list" id="mLst"></div>`;
-  $('#mPrev').onclick=()=>{st.mes--;if(st.mes<1){st.mes=12;st.anio--}save();movs()};
-  $('#mNext').onclick=()=>{st.mes++;if(st.mes>12){st.mes=1;st.anio++}save();movs()};
-  $('#mBus').oninput=draw;$('#mCat').onchange=draw;draw();
+    $('#mLst').innerHTML=`<p class="muted">${MESL[st.mes-1]} ${st.anio} · ${L.length} movimientos · saldo ${eur(tot)}</p>`+L.map(x=>itemMov(x,mov.indexOf(x))).join('')};
+  const load=async()=>{const ini=`${st.anio}-${String(st.mes).padStart(2,'0')}-01`;const fin=new Date(st.anio,st.mes,1);const fs=`${fin.getFullYear()}-${String(fin.getMonth()+1).padStart(2,'0')}-01`;
+    $('#hSub').textContent=MESL[st.mes-1]+' de '+st.anio;const me=++cargando;
+    const d=await q(sb.from('movimientos').select('*').gte('fecha',ini).lt('fecha',fs).order('fecha',{ascending:false}).limit(2000));if(me!==cargando)return;mov=d;draw()};
+  car.querySelectorAll('.mc').forEach(c=>c.classList.toggle('on',+c.dataset.k===selK));
+  car.onscroll=()=>{clearTimeout(tmo);tmo=setTimeout(()=>{const mid=car.scrollLeft+car.clientWidth/2+car.offsetLeft;let best=null,bd=1e9;
+    car.querySelectorAll('.mc').forEach(c=>{const dd=Math.abs(c.offsetLeft+c.clientWidth/2-mid);if(dd<bd){bd=dd;best=c}});
+    if(!best)return;const k=+best.dataset.k;car.querySelectorAll('.mc').forEach(c=>c.classList.toggle('on',c===best));
+    if(k!==st.anio*100+st.mes){st.anio=Math.floor(k/100);st.mes=k%100;save();load()}},140)};
+  car.onclick=e=>{const c=e.target.closest('.mc');if(c)go(+c.dataset.k)};
+  $('#mBus').oninput=draw;$('#mCat').onchange=draw;load();
   $('#mLst').onclick=e=>{const it=e.target.closest('[data-k]');if(it)movForm(mov[+it.dataset.k],movs)};
 }
 

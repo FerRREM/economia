@@ -225,3 +225,7 @@ details.card>summary{cursor:pointer}
 .mc-cmp{margin-top:6px;opacity:.85}
 .mcar-hint{text-align:center;font-size:12px;margin-top:-2px}
 .mc-sp{flex:0 0 calc(8% - 10px)}
+.accesos{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-bottom:12px}
+.acc-t{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border-radius:14px;background:var(--card);border:1px solid var(--line);text-decoration:none;color:inherit;font-size:12.5px;text-align:center;line-height:1.2}
+.acc-t:active{transform:scale(.97)}
+.acc-i{font-size:22px;width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:color-mix(in srgb,var(--acc) 14%,transparent)}

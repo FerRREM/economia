@@ -189,7 +189,8 @@ async function inicio(){
   const top=Object.entries(grupos).sort((a,b)=>b[1]-a[1]).slice(0,8);const tmax=top[0]?.[1]||1;
   const ult=Array.from({length:12},(_,k)=>{const d=new Date(y,m-12+k,1);const kk=d.getFullYear()*100+d.getMonth()+1;return {l:MES[d.getMonth()],v:porMes[kk]?.g||0}});
   $('#hSub').textContent=MESL[m-1]+' de '+y;
-  $('#view').innerHTML=`${avis}<div class="grid">
+  const accesos=`<div class="accesos">${NAV.filter(n=>n[0]!=='inicio').map(([k,ic,t])=>`<a class="acc-t" href="#${k}"><span class="acc-i">${ic}</span><span>${esc(t)}</span></a>`).join('')}</div>`;
+  $('#view').innerHTML=`${avis}${accesos}<div class="grid">
     <div class="card kpi"><small>Gastado este mes</small><div class="fig-n neg">${eur(g)}</div><small>Media últimos 12 meses: ${eur(mediaG)}</small></div>
     <div class="card kpi"><small>Ingresos este mes</small><div class="fig-n pos">${eur(i)}</div><small>&nbsp;</small></div>
     <div class="card kpi"><small>Ahorro del mes</small><div class="fig-n ${i-g>=0?'pos':'neg'}">${eur(i-g)}</div><small>${g>mediaG&&mediaG?'Vas por encima de tu media':'Por debajo de tu media'}</small></div></div>
@@ -218,18 +219,26 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
        <div class="mc-cmp">${cur?'Llevas':'Fue'} ${a>=M.a?'<b class="ing">'+eur(a-M.a)+' más</b>':'<b class="gas">'+eur(M.a-a)+' menos</b>'} de ahorro que la media</div></div>`:''}</div>`};
   const selK=st.anio*100+st.mes;
   $('#view').innerHTML=`<div class="mcar-w"><div class="mcar" id="mCar"><div class="mc-sp"></div>${keys.map(card).join('')}<div class="mc-sp"></div></div><div class="muted mcar-hint">← desliza para ver meses anteriores</div></div>
+    <div id="mExtra"></div>
     <div class="tools"><select id="mCat"><option value="">Todas las categorías</option>${CATS.map(c=>`<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</select><input id="mBus" placeholder="Buscar en notas o categoría"></div>
     <div class="card list" id="mLst"></div>`;
   const car=$('#mCar');const go=(k,smooth)=>{const el=car.querySelector(`.mc[data-k="${k}"]`)||car.querySelector('.mc:last-of-type');const d=el.getBoundingClientRect().left-car.getBoundingClientRect().left-(car.clientWidth-el.clientWidth)/2;car.scrollTo({left:car.scrollLeft+d,behavior:smooth?'smooth':'auto'})};
   requestAnimationFrame(()=>go(selK));
   let mov=[],tmo,cargando=0;
+  const extra=()=>{const kSel=st.anio*100+st.mes;const tipo=id=>CATS.find(c=>c.id===id)?.tipo;
+    const grupos={};mov.forEach(x=>{const c=CATS.find(c=>c.id===x.categoria_id);if(c?.tipo==='gasto'){const k=c.grupo||c.nombre;grupos[k]=(grupos[k]||0)-x.importe}});
+    const top=Object.entries(grupos).sort((a,b)=>b[1]-a[1]).slice(0,8);const tmax=top[0]?.[1]||1;
+    const ult=Array.from({length:12},(_,k)=>{const d=new Date(st.anio,st.mes-12+k,1);const kk=d.getFullYear()*100+d.getMonth()+1;return {l:MES[d.getMonth()],v:RM[kk]?.g||0}});
+    $('#mExtra').innerHTML=`<div class="card"><h3>Gastos de los 12 meses hasta ${MESL[st.mes-1]}</h3><div class="fig" id="figMU"></div></div>
+     <div class="card"><h3>En qué se va ${kSel===kNow?'este mes':'en '+MESL[st.mes-1]}</h3>${top.map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><b>${eur(v)}</b></div><div class="bar acc" style="width:${(v/tmax*100).toFixed(1)}%"></div></div>`).join('')||'<p class="muted">No hay gastos apuntados.</p>'}</div>`;
+    bars($('#figMU'),ult,{color:'var(--acc)'})};
   const draw=()=>{const t=($('#mBus').value||'').toLowerCase(),cf=$('#mCat').value;
     const L=mov.filter(x=>(!cf||x.categoria_id==cf)&&(!t||(CATS.find(c=>c.id===x.categoria_id)?.nombre+' '+(x.nota||'')).toLowerCase().includes(t)));
     const tot=L.reduce((a,b)=>a+ +b.importe,0);
     $('#mLst').innerHTML=`<p class="muted">${MESL[st.mes-1]} ${st.anio} · ${L.length} movimientos · saldo ${eur(tot)}</p>`+L.map(x=>itemMov(x,mov.indexOf(x))).join('')};
   const load=async()=>{const ini=`${st.anio}-${String(st.mes).padStart(2,'0')}-01`;const fin=new Date(st.anio,st.mes,1);const fs=`${fin.getFullYear()}-${String(fin.getMonth()+1).padStart(2,'0')}-01`;
     $('#hSub').textContent=MESL[st.mes-1]+' de '+st.anio;const me=++cargando;
-    const d=await q(sb.from('movimientos').select('*').gte('fecha',ini).lt('fecha',fs).order('fecha',{ascending:false}).limit(2000));if(me!==cargando)return;mov=d;draw()};
+    const d=await q(sb.from('movimientos').select('*').gte('fecha',ini).lt('fecha',fs).order('fecha',{ascending:false}).limit(2000));if(me!==cargando)return;mov=d;extra();draw()};
   car.querySelectorAll('.mc').forEach(c=>c.classList.toggle('on',+c.dataset.k===selK));
   car.onscroll=()=>{clearTimeout(tmo);tmo=setTimeout(()=>{const mid=car.scrollLeft+car.clientWidth/2+car.offsetLeft;let best=null,bd=1e9;
     car.querySelectorAll('.mc').forEach(c=>{const dd=Math.abs(c.offsetLeft+c.clientWidth/2-mid);if(dd<bd){bd=dd;best=c}});

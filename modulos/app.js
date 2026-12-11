@@ -400,34 +400,38 @@ async function agua(){
   all.sort((a,b)=>key(b).localeCompare(key(a))||b.id-a.id);
   const F=[{k:'casa',label:'Vivienda',type:'select',opts:['Rivas','Quintanar'].map(v=>({v,t:v}))},{k:'compania',label:'Compañía'},{k:'anio',label:'Año',type:'number'},{k:'mes',label:'Mes del cargo (1-12)',type:'number'},
    {k:'fecha_inicio',label:'Desde',type:'date'},{k:'fecha_fin',label:'Hasta',type:'date'},{k:'fecha_cargo',label:'Fecha de cargo',type:'date'},{k:'num_factura',label:'Nº factura'},
-   {k:'lectura_anterior',label:'Lectura anterior',type:'number'},{k:'lectura_actual',label:'Lectura actual',type:'number'},{k:'m3',label:'Consumo m³',type:'number'},
+   {k:'lectura_anterior',label:'Lectura anterior',type:'number'},{k:'lectura_actual',label:'Lectura actual',type:'number'},{k:'m3',label:'Consumo m³',type:'number'},{k:'m3_facturados',label:'m³ facturados (si hay mínimo)',type:'number'},
    {k:'cuota_fija',label:'Cuota fija / servicio €',type:'number'},{k:'consumo_importe',label:'Consumo agua €',type:'number'},{k:'alcantarillado',label:'Alcantarillado €',type:'number'},{k:'depuracion',label:'Depuración €',type:'number'},
    {k:'otros',label:'Otros € (basura, canon…)',type:'number'},{k:'iva',label:'IVA €',type:'number'},{k:'total',label:'TOTAL €',type:'number'},{k:'revisada',label:'Revisada con la factura',type:'check'},{k:'notas',label:'Notas',type:'area'}];
   const years=[...new Set(all.map(r=>r.anio).filter(Boolean))].sort((a,b)=>b-a);
   let y=st['ay_'+c]; if(y!=='todos'&&!years.includes(+y)) y=years[0]; y=y==='todos'?'todos':+y;
   const sel=y==='todos'?all:all.filter(r=>r.anio===y);
   const S=(a,f)=>a.reduce((s,r)=>s+(+f(r)||0),0);
-  const tot=S(sel,r=>r.total),m3=S(sel,r=>r.m3);
-  const byY={};all.forEach(r=>{byY[r.anio]=(byY[r.anio]||0)+(+r.total||0)});
+  const tot=S(sel,r=>r.total),m3=S(sel,r=>r.m3);const conM=sel.filter(r=>+r.m3>0),pm3=conM.length?S(conM,r=>r.total)/S(conM,r=>r.m3):null;
+  const ppa=r=>{const f=+(r.m3_facturados||r.m3);return r.consumo_importe!=null&&f>0?r.consumo_importe/f:null};const pt=r=>+r.m3>0&&r.total!=null?r.total/r.m3:null;const vm=st.agv||'e';
+  const byY={},byM={};all.forEach(r=>{byY[r.anio]=(byY[r.anio]||0)+(+r.total||0);byM[r.anio]=(byM[r.anio]||0)+(+r.m3||0)});
   const yrs=Object.keys(byY).filter(k=>k<new Date().getFullYear());const media=yrs.length?yrs.reduce((s,k)=>s+byY[k],0)/yrs.length:0;
   const per=r=>r.fecha_inicio?`${fdate(r.fecha_inicio)} – ${fdate(r.fecha_fin)}`:(r.mes?MESL[r.mes-1]+' '+r.anio:String(r.anio||''));
   const row=(l,v)=>v!=null&&v!==''?`<tr><td>${l}</td><td class="n">${v}</td></tr>`:'';
   const card=r=>`<div class="lz" data-o="${r.id}"><div class="lz1"><div><b>${esc(per(r))}</b> ${r.compania?`<span class="chipc">${esc(r.compania)}</span>`:''}</div><div class="amt">${r.total!=null?eur(r.total):'—'}</div></div>
-    <div class="lz2 muted">${r.m3!=null?n2(r.m3,1)+' m³ · ':''}${r.fecha_cargo?'cargado el '+fdate(r.fecha_cargo):'cargo del banco'}${r.revisada?' · ✅ factura':''}</div>
-    <div class="dwrap" hidden><div class="det"><table class="dt"><tbody>${row('Lecturas',r.lectura_anterior!=null?n2(r.lectura_anterior)+' → '+n2(r.lectura_actual):null)}${row('Consumo',r.m3!=null?n2(r.m3,1)+' m³':null)}
+    <div class="lz2 muted">${r.m3!=null?'💧 <b>'+n2(r.m3,0)+' m³</b>'+(pt(r)!=null?' · '+eur(pt(r))+'/m³':'')+' · ':''}${r.fecha_cargo?'cargado el '+fdate(r.fecha_cargo):'cargo del banco'}${r.revisada?' · ✅ factura':''}</div>
+    <div class="dwrap" hidden><div class="det"><table class="dt"><tbody>${row('Precio del agua',ppa(r)!=null?n2(ppa(r),4)+' €/m³'+(r.m3_facturados&&+r.m3_facturados!==+r.m3?' ('+n2(r.m3_facturados,0)+' m³ facturados)':''):null)}${row('Coste total por m³',pt(r)!=null?eur(pt(r))+'/m³':null)}${row('Lecturas',r.lectura_anterior!=null?n2(r.lectura_anterior)+' → '+n2(r.lectura_actual):null)}${row('Consumo',r.m3!=null?n2(r.m3,1)+' m³':null)}
      ${['cuota_fija','consumo_importe','alcantarillado','depuracion','otros','iva'].map(k=>row({cuota_fija:'Cuota fija',consumo_importe:'Consumo agua',alcantarillado:'Alcantarillado',depuracion:'Depuración',otros:'Otros',iva:'IVA'}[k],r[k]!=null?eur(r[k]):null)).join('')}
      ${row('<b>Total</b>','<b>'+eur(r.total)+'</b>')}${row('Nº factura',esc(r.num_factura||''))}${row('Origen',esc(r.origen||''))}</tbody></table>
      ${r.notas?`<p class="muted">📝 ${esc(r.notas)}</p>`:''}<button class="btn sm" data-ed="${r.id}">Editar</button></div></div></div>`;
   $('#hSub').textContent='Agua · '+c;
   $('#view').innerHTML=`<div class="seg" style="margin-bottom:10px">${['Rivas','Quintanar'].map(k=>`<button class="${k===c?'on i':''}" data-c="${k}">${k}</button>`).join('')}</div>
    <div class="tabs">${years.map(v=>`<button class="btn sm ${v===y?'on':''}" data-y="${v}">${v}</button>`).join('')}<button class="btn sm ${y==='todos'?'on':''}" data-y="todos">Todos</button></div>
-   <div class="grid"><div class="card kpi"><small>${y==='todos'?'Total histórico':'Pagado en '+y}</small><div class="fig-n">${eur(tot)}</div><small>${sel.length} recibos${m3?' · '+n2(m3,1)+' m³':''}</small></div>
+   <div class="grid"><div class="card kpi"><small>${y==='todos'?'Total histórico':'Pagado en '+y}</small><div class="fig-n">${eur(tot)}</div><small>${sel.length} recibos</small></div>
+    <div class="card kpi"><small>Consumo</small><div class="fig-n">${m3?n2(m3,0)+' m³':'—'}</div><small>${pm3!=null?'sale a '+eur(pm3)+' por m³ (todo incluido)':'faltan lecturas'}</small></div>
     <div class="card kpi"><small>Media por año</small><div class="fig-n">${eur(media)}</div><small>${yrs.length} años completos · ${eur(media/12)} al mes</small></div></div>
-   <div class="card"><h3>${y==='todos'?'Gasto por año':'Recibos de '+y}</h3><div class="fig" id="figA"></div></div>
+   <div class="card"><div class="tools" style="margin:0 0 6px"><h3 style="margin:0">${y==='todos'?(vm==='m'?'m³ por año':'Gasto por año'):(vm==='m'?'m³ por recibo':'Recibos de '+y)}</h3><div class="seg sm">${[['e','€'],['m','m³']].map(([k,t])=>`<button class="${vm===k?'on i':''}" data-v="${k}">${t}</button>`).join('')}</div></div><div class="fig" id="figA"></div></div>
    <div class="tools"><span class="muted">Toca un recibo para ver el detalle</span>${addBtn('+ Añadir factura','Nueva factura de agua · '+c,'agua_facturas',F,agua,{casa:c,anio:new Date().getFullYear(),compania:c==='Rivas'?'Canal de Isabel II':null})}</div>
    <div id="agl">${sel.map(card).join('')||'<p class="muted">No hay recibos.</p>'}</div>`;
-  if(y==='todos') bars($('#figA'),Object.keys(byY).sort().map(k=>({l:"'"+String(k).slice(2),v:byY[k]})),{color:'#22a2d6'});
-  else bars($('#figA'),sel.slice().reverse().map(r=>({l:r.mes?MES[r.mes-1]:'',v:+r.total||0})),{color:'#22a2d6'});
+  const vsrc=vm==='m'?byM:byY;
+  if(y==='todos') bars($('#figA'),Object.keys(vsrc).sort().map(k=>({l:"'"+String(k).slice(2),v:vsrc[k]})),{color:vm==='m'?'#0f7fb3':'#22a2d6',fmt:vm==='m'?(v=>n2(v,0)+' m³'):eur});
+  else bars($('#figA'),sel.slice().reverse().map(r=>({l:r.mes?MES[r.mes-1]:'',v:vm==='m'?(+r.m3||0):(+r.total||0)})),{color:vm==='m'?'#0f7fb3':'#22a2d6',fmt:vm==='m'?(v=>n2(v,0)+' m³'):eur});
+  document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{st.agv=b.dataset.v;save();agua()});
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{st.ac=b.dataset.c;save();agua()});
   document.querySelectorAll('[data-y]').forEach(b=>b.onclick=()=>{st['ay_'+c]=b.dataset.y==='todos'?'todos':+b.dataset.y;save();agua()});
   $('#agl').onclick=e=>{const ed=e.target.closest('[data-ed]');if(ed){const r=all.find(x=>x.id==ed.dataset.ed);

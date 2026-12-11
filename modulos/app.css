@@ -207,7 +207,7 @@ details.card>summary{cursor:pointer}
 .lz .det .tools{margin-top:8px}
 .lz.vg .lz1{gap:8px}.lz.vg .lz1>div:first-child{min-width:0;flex:1}.lz.vg .amt{white-space:nowrap}
 .mcar-w{margin:0 -4px 10px}
-.mcar{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 8% 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.mcar{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 0 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .mcar::-webkit-scrollbar{display:none}
 .mc{flex:0 0 84%;max-width:360px;scroll-snap-align:center;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;opacity:.55;transition:opacity .2s,transform .2s;transform:scale(.96);cursor:pointer}
 .mc.on{opacity:1;transform:none;box-shadow:0 4px 18px rgba(0,0,0,.08)}
@@ -224,3 +224,4 @@ details.card>summary{cursor:pointer}
 .mc-mg{display:flex;justify-content:space-between;font-weight:600;font-size:13.5px}
 .mc-cmp{margin-top:6px;opacity:.85}
 .mcar-hint{text-align:center;font-size:12px;margin-top:-2px}
+.mc-sp{flex:0 0 calc(8% - 10px)}

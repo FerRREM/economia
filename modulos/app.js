@@ -61,7 +61,7 @@ function bars(el,data,{fmt=eur,color='var(--sky)'}={}){
 /* ---------- vistas ---------- */
 const VIEWS={inicio,movs,resumen,nominas,luz,agua,vivienda,clima,coches,consumo,super_,cumples,familia};
 const NAV=[['inicio','⌂','Inicio'],['movs','≡','Movimientos'],['resumen','▤','Años'],['nominas','€','Nóminas'],['luz','ϟ','Luz'],['agua','💧','Agua'],['vivienda','🏡','Vivienda e hipoteca'],['clima','❄','A/C y Calefacción'],['coches','◈','Coches'],['consumo','⛽','Consumo'],['super_','◎','Súper'],['cumples','🎂','Cumpleaños'],['familia','♥','Familia']];
-function route(){const h=(location.hash||'#inicio').slice(1);const v=VIEWS[h]?h:'inicio';
+function route(){const h=(location.hash||'#inicio').slice(1);const v=VIEWS[h]?h:'inicio';if(v==='movs'){const d=new Date();st.anio=d.getFullYear();st.mes=d.getMonth()+1}
   $('#nav').innerHTML=NAV.map(([k,i,t])=>`<a href="#${k}" class="${k===v?'on':''}"><b>${i}</b>${t}</a>`).join('');
   $('#hTitle').textContent=NAV.find(n=>n[0]===v)[2];$('#view').innerHTML='<p class="muted">Cargando…</p>';VIEWS[v]().catch(e=>{$('#view').innerHTML=`<p class="neg">${esc(e.message)}</p>`})}
 window.addEventListener('hashchange',route);
@@ -217,11 +217,11 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
      ${M?`<div class="mc-m"><div class="mc-mt">Media de los ${M.n} meses anteriores</div><div class="mc-mg"><span class="ing">${eur(M.i)}</span><span class="gas">${eur(M.g)}</span><span class="aho">${eur(M.a)}</span></div>
        <div class="mc-cmp">${cur?'Llevas':'Fue'} ${a>=M.a?'<b class="ing">'+eur(a-M.a)+' más</b>':'<b class="gas">'+eur(M.a-a)+' menos</b>'} de ahorro que la media</div></div>`:''}</div>`};
   const selK=st.anio*100+st.mes;
-  $('#view').innerHTML=`<div class="mcar-w"><div class="mcar" id="mCar">${keys.map(card).join('')}</div><div class="muted mcar-hint">← desliza para ver meses anteriores</div></div>
+  $('#view').innerHTML=`<div class="mcar-w"><div class="mcar" id="mCar"><div class="mc-sp"></div>${keys.map(card).join('')}<div class="mc-sp"></div></div><div class="muted mcar-hint">← desliza para ver meses anteriores</div></div>
     <div class="tools"><select id="mCat"><option value="">Todas las categorías</option>${CATS.map(c=>`<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</select><input id="mBus" placeholder="Buscar en notas o categoría"></div>
     <div class="card list" id="mLst"></div>`;
-  const car=$('#mCar');const go=k=>{const el=car.querySelector(`[data-k="${k}"]`)||car.lastElementChild;car.scrollLeft=el.offsetLeft-car.offsetLeft-(car.clientWidth-el.clientWidth)/2};
-  go(selK);
+  const car=$('#mCar');const go=(k,smooth)=>{const el=car.querySelector(`.mc[data-k="${k}"]`)||car.querySelector('.mc:last-of-type');const d=el.getBoundingClientRect().left-car.getBoundingClientRect().left-(car.clientWidth-el.clientWidth)/2;car.scrollTo({left:car.scrollLeft+d,behavior:smooth?'smooth':'auto'})};
+  requestAnimationFrame(()=>go(selK));
   let mov=[],tmo,cargando=0;
   const draw=()=>{const t=($('#mBus').value||'').toLowerCase(),cf=$('#mCat').value;
     const L=mov.filter(x=>(!cf||x.categoria_id==cf)&&(!t||(CATS.find(c=>c.id===x.categoria_id)?.nombre+' '+(x.nota||'')).toLowerCase().includes(t)));
@@ -235,7 +235,7 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
     car.querySelectorAll('.mc').forEach(c=>{const dd=Math.abs(c.offsetLeft+c.clientWidth/2-mid);if(dd<bd){bd=dd;best=c}});
     if(!best)return;const k=+best.dataset.k;car.querySelectorAll('.mc').forEach(c=>c.classList.toggle('on',c===best));
     if(k!==st.anio*100+st.mes){st.anio=Math.floor(k/100);st.mes=k%100;save();load()}},140)};
-  car.onclick=e=>{const c=e.target.closest('.mc');if(c)go(+c.dataset.k)};
+  car.onclick=e=>{const c=e.target.closest('.mc');if(c)go(+c.dataset.k,1)};
   $('#mBus').oninput=draw;$('#mCat').onchange=draw;load();
   $('#mLst').onclick=e=>{const it=e.target.closest('[data-k]');if(it)movForm(mov[+it.dataset.k],movs)};
 }

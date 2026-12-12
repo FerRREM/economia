@@ -1041,14 +1041,14 @@ async function familia(){
     const chip=(b,t)=>b?`<span class="chipc">${t}</span>`:'';
     body=`<div class="card"><div class="tools"><h3>🎒 Escolarización</h3><button class="btn pri sm" id="bEs">+ Curso</button></div>
       ${ES.map(e=>{const pc=porCs[e.curso_escolar];const gs=gCs[e.curso_escolar]||[];const tg=gs.reduce((a,g)=>a+(+g.importe||0),0);
-        return `<div class="lz vg" data-es="${e.id}" style="--c:${e.tipo_centro==='Colegio'?'#2bb673':'#f0a030'};margin-top:10px"><div class="lz1"><div><b>${esc(e.curso_escolar)}</b> · ${esc(e.curso||'')}</div><div class="amt">${pc?eur(pc.t):''}</div></div>
+        return `<div class="lz vg" data-es="${e.id}" style="--c:${e.tipo_centro==='Colegio'?'#2bb673':'#f0a030'};margin-top:10px"><div class="lz1"><div><b>${esc(e.curso_escolar)}</b> · ${esc(e.curso||'')}</div><div class="amt">${tg?eur(tg):''}</div></div>
          <div class="lz2"><b>${esc(e.centro||'—')}</b>${e.grupo?' · '+esc(e.grupo):''}${e.tutor?' · tutor/a: '+esc(e.tutor):''}</div>
-         <div class="lz2 muted">${chip(e.comedor,'🍽️ comedor')}${chip(e.primeros_cole,'🌅 primeros del cole')}${chip(e.ampliacion,'⏰ ampliación')}${pc?` cargos del banco: ${eur(pc.t)} en ${pc.n} recibos`:''}${tg?` · gastos apuntados: ${eur(tg)}`:''}</div>
+         <div class="lz2 muted">${chip(e.comedor,'🍽️ comedor')}${chip(e.primeros_cole,'🌅 desayunos / primeros del cole')}${chip(e.ampliacion,'⏰ ampliación')}${tg?` ${gs.length} ${gs.length===1?"recibo":"recibos"} de ${esc(p.nombre)}`:''}</div>
          ${e.notas?`<div class="lz2 muted">📝 ${esc(e.notas)}</div>`:''}</div>`}).join('')||'<p class="muted">Todavía no hay cursos apuntados.</p>'}
-      <p class="muted" style="margin-top:8px">Los cargos del banco (comedor, ampliación, escuela infantil) vienen de las categorías de Movimientos y del Excel, y van juntos para ${[p.nombre,...otros].join(' y ')}: no se pueden separar por niño. Toca un curso para editarlo.</p></div>
+      <p class="muted" style="margin-top:8px">Los recibos del banco del cole están repartidos por niño (los que pagáis juntos, a medias). Toca un curso para editarlo.</p></div>
      <div class="card"><div class="tools"><h3>💶 Gastos del colegio con detalle</h3><button class="btn pri sm" id="bCg">+ Gasto</button></div>
       ${CG.length?crudTableX(CG,[{label:'Fecha',f:r=>fdate(r.fecha)},{label:'Curso',f:r=>esc(r.curso_escolar||'')},{label:'Concepto',f:r=>esc(r.concepto)+(r.notas?` <span class="muted">· ${esc(r.notas)}</span>`:'')},{label:'Importe',n:1,f:r=>eur(r.importe)}],r=>formEdit('Editar gasto','colegio_gastos',FG2,r,reload)):'<p class="muted">Aquí puedes apuntar el comedor, primeros del cole, matrícula, libros, material, excursiones… de '+esc(p.nombre)+'.</p>'}</div>
-     <div class="card"><h3>📊 Cargos del banco por curso escolar</h3><table class="dt"><tbody>${Object.keys(porCs).sort().reverse().map(k=>`<tr><td>${k}</td><td class="muted">${[...porCs[k].c].map(esc).join(', ')}</td><td class="n"><b>${eur(porCs[k].t)}</b></td></tr>`).join('')||'<tr><td class="muted">Sin cargos</td></tr>'}</tbody></table></div>`;
+     <div class="card"><h3>📊 Por curso escolar</h3><table class="dt"><tbody>${Object.keys(gCs).sort().reverse().map(k=>{const L=gCs[k];const sm=c=>L.filter(g=>c.test(g.concepto)).reduce((a,g)=>a+(+g.importe||0),0);const tt=L.reduce((a,g)=>a+(+g.importe||0),0);return `<tr><td>${k}</td><td class="muted">🍽️ ${eur(sm(/comedor/i))} · 🌅 ${eur(sm(/primeros|acogida|desayun/i))}</td><td class="n"><b>${eur(tt)}</b></td></tr>`}).join('')||'<tr><td class="muted">Sin gastos</td></tr>'}</tbody></table></div>`;
   }
   if(sec==='hit'){
     const H=new Map(hi.map(h=>[h.hito,h]));

@@ -97,8 +97,8 @@ function movForm(r,reload){
     const ok=parseFloat(S.importe.replace(',','.'))>0&&S.cat;
     el.innerHTML=`<div class="qa-top"><button class="qa-x" id="qaX" aria-label="Cerrar">✕</button><b>${r?'Editar movimiento':'Apuntar movimiento'}</b>${r?'<button class="qa-del" id="qaDel">Borrar</button>':'<span></span>'}</div>
       <div class="qa-body">
-        <label class="qa-imp t-${S.tipo}"><input id="qaImp" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(S.importe)}"><span>€</span></label>
         <div class="qa-seg">${[['gasto','Gasto'],['ingreso','Ingreso'],['traspaso','Traspaso']].map(([k,t])=>`<button data-t="${k}" class="${S.tipo===k?'on t-'+k:''}">${t}</button>`).join('')}</div>
+        <label class="qa-imp t-${S.tipo}"><input id="qaImp" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(S.importe)}"><span>€</span></label>
         <button class="qa-row qa-cat" id="qaCat">${S.cat?catIco(S.cat)+`<span class="qa-cn">${esc(S.cat.nombre)}<small>${esc(padreDe(S.cat))}</small></span>`:circ('?','#c5ccd6')+'<span class="qa-cn ph">Elige categoría</span>'}<span class="qa-go">›</span></button>
         <label class="qa-row"><span class="qa-ri">📝</span><input id="qaNota" placeholder="Escribe una nota" value="${esc(S.nota)}"></label>
         <div class="qa-row"><span class="qa-ri">📅</span><button class="qa-arr" data-d="-1">‹</button><label class="qa-fecha">${fechaLarga(S.fecha)}<input type="date" id="qaF" value="${S.fecha}"></label><button class="qa-arr" data-d="1">›</button></div>

@@ -951,7 +951,7 @@ function formEdit(title,table,fields,r,reload,pre=o=>o,load=r=>r){openForm({titl
 async function familia(){
   const P=[...HIJOS].sort((a,b)=>(a.orden??99)-(b.orden??99)||a.id-b.id);
   let p=P.find(x=>x.id===st.fp)||P[0];if(!p){$('#view').innerHTML='<p class="muted">No hay nadie en la familia todavía.</p>';return}
-  const nino=p.rol==='hijo';const sec=st.fsec&&(nino||!['vac','hit'].includes(st.fsec))?st.fsec:'cre';
+  const nino=p.rol==='hijo';const sec=st.fsec&&(nino||!['vac','hit','col'].includes(st.fsec))?st.fsec:'cre';
   if(!OMS){const rows=await q(sb.from('oms_lms').select('*').order('mes'));OMS={};rows.forEach(r=>{(OMS[r.indicador+r.sexo]=OMS[r.indicador+r.sexo]||[])[r.mes]=[+r.l,+r.m,+r.s]})}
   const [me,vi,md,va,hi]=await Promise.all(['hijos_medidas','hijos_medico','salud_medicacion','salud_vacunas','salud_hitos'].map(t=>q(sb.from(t).select('*').eq('hijo_id',p.id))));
   const byF=(a,b)=>(b.fecha||'').localeCompare(a.fecha||'');me.sort(byF);vi.sort(byF);va.sort(byF);
@@ -983,7 +983,7 @@ async function familia(){
   const FH=[{k:'hito',label:'Hito',wide:true},{k:'fecha',label:'Fecha',type:'date'},{k:'notas',label:'Notas',type:'area'}];
   const pid=o=>({...o,hijo_id:p.id});
   $('#hSub').textContent='Libro de salud';
-  const SECS=[['cre','📏','Crecimiento'],['med','🩺','Médico'],['mdc','💊','Medicación'],...(nino?[['vac','💉','Vacunas'],['hit','⭐','Hitos']]:[])];
+  const SECS=[['cre','📏','Crecimiento'],['med','🩺','Médico'],['mdc','💊','Medicación'],...(nino?[['vac','💉','Vacunas'],['hit','⭐','Hitos'],['col','🎒','Colegio']]:[])];
   let body='';
   if(sec==='cre'){
     const cur=st.find||'peso';
@@ -1020,6 +1020,32 @@ async function familia(){
       <div class="card"><div class="tools"><h3>Otras vacunas (gripe, VRS, viajes…)</h3><button class="btn pri sm" id="bVa">+ Añadir</button></div>
       ${crudTableX(va.filter(v=>!v.calendario),[{label:'Fecha',f:r=>fdate(r.fecha)},{label:'Vacuna',k:'vacuna'},{label:'Lote',k:'lote'},{label:'Centro',k:'centro'}],r=>formEdit('Editar vacuna','salud_vacunas',FVa,r,reload))}</div>`;
   }
+  let ES=[],CG=[],BK=[];const csOf=f=>{const y=+f.slice(0,4),m=+f.slice(5,7);return m>=9?`${y}-${String((y+1)%100).padStart(2,'0')}`:`${y-1}-${String(y%100).padStart(2,'0')}`};
+  const FE=[{k:'curso_escolar',label:'Curso escolar (ej. 2026-27)'},{k:'centro',label:'Colegio / escuela infantil',wide:true},{k:'tipo_centro',label:'Tipo',type:'select',opts:['Escuela infantil 0-3','Colegio','Instituto','Otro'].map(v=>({v,t:v}))},{k:'curso',label:'Curso / aula (ej. 1º Infantil 3 años)'},{k:'grupo',label:'Grupo / clase (ej. 1ºA, Aula Pollitos)'},
+    {k:'tutor',label:'Tutor/a'},{k:'otros_profes',label:'Otros profes (inglés, EF, apoyo…)',type:'area'},{k:'comedor',label:'Usa comedor',type:'check'},{k:'primeros_cole',label:'Primeros del cole / acogida',type:'check'},{k:'ampliacion',label:'Ampliación de horario',type:'check'},{k:'horario',label:'Horario'},
+    {k:'fecha_inicio',label:'Desde',type:'date'},{k:'fecha_fin',label:'Hasta',type:'date'},{k:'notas',label:'Notas',type:'area'}];
+  const FG2=[{k:'fecha',label:'Fecha',type:'date'},{k:'curso_escolar',label:'Curso escolar'},{k:'concepto',label:'Concepto',type:'select',opts:['Comedor','Primeros del cole / acogida','Ampliación de horario','Cuota mensual','Matrícula / reserva','Material escolar','Libros','Uniforme / ropa','Excursión / actividad','AMPA','Extraescolares','Otros'].map(v=>({v,t:v}))},{k:'importe',label:'Importe €',type:'number'},{k:'notas',label:'Notas',type:'area'}];
+  if(sec==='col'){
+    [ES,CG]=await Promise.all([q(sb.from('escolarizacion').select('*').eq('hijo_id',p.id).order('curso_escolar',{ascending:false})),q(sb.from('colegio_gastos').select('*').eq('hijo_id',p.id).order('fecha',{ascending:false}))]);
+    const cats=[...new Set(ES.map(e=>e.categoria_id).filter(Boolean))];
+    const [mv,rh]=await Promise.all([cats.length?q(sb.from('movimientos').select('fecha,importe,categoria_id,nota').in('categoria_id',cats)):[],q(sb.from('resumen_historico').select('anio,mes,concepto,importe').ilike('concepto','%colegio%'))]);
+    BK=[...mv.map(r=>({fecha:r.fecha,imp:Math.abs(+r.importe),c:CATS.find(c=>c.id===r.categoria_id)?.nombre||''})),...rh.map(r=>({fecha:`${r.anio}-${String(r.mes).padStart(2,'0')}-15`,imp:Math.abs(+r.importe),c:r.concepto}))];
+    const misCs=new Set(ES.map(e=>e.curso_escolar));
+    const porCs={};BK.forEach(b=>{const k=csOf(b.fecha);if(!misCs.has(k))return;(porCs[k]=porCs[k]||{t:0,n:0,c:new Set()});porCs[k].t+=b.imp;porCs[k].n++;porCs[k].c.add(b.c)});
+    const otros=P.filter(x=>x.id!==p.id&&x.rol==='hijo'&&x.fecha_nacimiento).map(x=>x.nombre);
+    const gCs={};CG.forEach(g=>{const k=g.curso_escolar||(g.fecha?csOf(g.fecha):'?');(gCs[k]=gCs[k]||[]).push(g)});
+    const chip=(b,t)=>b?`<span class="chipc">${t}</span>`:'';
+    body=`<div class="card"><div class="tools"><h3>🎒 Escolarización</h3><button class="btn pri sm" id="bEs">+ Curso</button></div>
+      ${ES.map(e=>{const pc=porCs[e.curso_escolar];const gs=gCs[e.curso_escolar]||[];const tg=gs.reduce((a,g)=>a+(+g.importe||0),0);
+        return `<div class="lz vg" data-es="${e.id}" style="--c:${e.tipo_centro==='Colegio'?'#2bb673':'#f0a030'};margin-top:10px"><div class="lz1"><div><b>${esc(e.curso_escolar)}</b> · ${esc(e.curso||'')}</div><div class="amt">${pc?eur(pc.t):''}</div></div>
+         <div class="lz2"><b>${esc(e.centro||'—')}</b>${e.grupo?' · '+esc(e.grupo):''}${e.tutor?' · tutor/a: '+esc(e.tutor):''}</div>
+         <div class="lz2 muted">${chip(e.comedor,'🍽️ comedor')}${chip(e.primeros_cole,'🌅 primeros del cole')}${chip(e.ampliacion,'⏰ ampliación')}${pc?` cargos del banco: ${eur(pc.t)} en ${pc.n} recibos`:''}${tg?` · gastos apuntados: ${eur(tg)}`:''}</div>
+         ${e.notas?`<div class="lz2 muted">📝 ${esc(e.notas)}</div>`:''}</div>`}).join('')||'<p class="muted">Todavía no hay cursos apuntados.</p>'}
+      <p class="muted" style="margin-top:8px">Los cargos del banco (comedor, ampliación, escuela infantil) vienen de las categorías de Movimientos y del Excel, y van juntos para ${[p.nombre,...otros].join(' y ')}: no se pueden separar por niño. Toca un curso para editarlo.</p></div>
+     <div class="card"><div class="tools"><h3>💶 Gastos del colegio con detalle</h3><button class="btn pri sm" id="bCg">+ Gasto</button></div>
+      ${CG.length?crudTableX(CG,[{label:'Fecha',f:r=>fdate(r.fecha)},{label:'Curso',f:r=>esc(r.curso_escolar||'')},{label:'Concepto',f:r=>esc(r.concepto)+(r.notas?` <span class="muted">· ${esc(r.notas)}</span>`:'')},{label:'Importe',n:1,f:r=>eur(r.importe)}],r=>formEdit('Editar gasto','colegio_gastos',FG2,r,reload)):'<p class="muted">Aquí puedes apuntar el comedor, primeros del cole, matrícula, libros, material, excursiones… de '+esc(p.nombre)+'.</p>'}</div>
+     <div class="card"><h3>📊 Cargos del banco por curso escolar</h3><table class="dt"><tbody>${Object.keys(porCs).sort().reverse().map(k=>`<tr><td>${k}</td><td class="muted">${[...porCs[k].c].map(esc).join(', ')}</td><td class="n"><b>${eur(porCs[k].t)}</b></td></tr>`).join('')||'<tr><td class="muted">Sin cargos</td></tr>'}</tbody></table></div>`;
+  }
   if(sec==='hit'){
     const H=new Map(hi.map(h=>[h.hito,h]));
     body=Object.entries(HITOS).map(([c,L])=>`<div class="card"><h3>${c==='Desarrollo'?'🧸':c==='Alimentación'?'🥕':'🦷'} ${c}</h3>${[...L,...hi.filter(h=>h.categoria===c&&!L.includes(h.hito)).map(h=>h.hito)].map(t=>{const h=H.get(t);
@@ -1052,6 +1078,9 @@ async function familia(){
     if(h)formEdit('Editar hito','salud_hitos',FH,h,reload);else formAdd(t,'salud_hitos',FH,{hito:t,fecha:T},reload,o=>({...o,hijo_id:p.id,categoria:c}))});
   document.querySelectorAll('[data-hn]').forEach(e=>e.onclick=()=>formAdd('Nuevo hito','salud_hitos',FH,{fecha:T},reload,o=>({...o,hijo_id:p.id,categoria:e.dataset.hn})));
   document.querySelectorAll('[data-fi]').forEach(b=>b.onclick=()=>{st.find=b.dataset.fi;save();familia()});
+  on('#bEs',()=>formAdd('Nuevo curso de '+p.nombre,'escolarizacion',FE,{curso_escolar:csOf(T)},reload,pid));
+  on('#bCg',()=>formAdd('Gasto del colegio de '+p.nombre,'colegio_gastos',FG2,{fecha:T,curso_escolar:csOf(T),concepto:'Comedor'},reload,pid));
+  document.querySelectorAll('[data-es]').forEach(e=>e.onclick=()=>formEdit('Editar curso','escolarizacion',FE,ES.find(x=>x.id==e.dataset.es),reload));
   if(sec==='cre'&&nino&&nac)curva($('#figC'),st.find||'peso',p,me,col);
 }
 const pB=p=>p==null?'':`<span class="pp ${pCls(p)}">${pTxt(p)}</span>`;

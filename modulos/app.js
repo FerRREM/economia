@@ -189,14 +189,19 @@ async function inicio(){
   const top=Object.entries(grupos).sort((a,b)=>b[1]-a[1]).slice(0,8);const tmax=top[0]?.[1]||1;
   const ult=Array.from({length:12},(_,k)=>{const d=new Date(y,m-12+k,1);const kk=d.getFullYear()*100+d.getMonth()+1;return {l:MES[d.getMonth()],v:porMes[kk]?.g||0}});
   $('#hSub').textContent=MESL[m-1]+' de '+y;
+  const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  const inst=standalone||st.noInst?'':`<div class="card" id="cInst" style="border-left:5px solid var(--acc)"><div class="tools" style="margin:0"><div><b>📲 Instala la app en el móvil</b><div class="muted" id="tInst">${ios?'En el iPhone: toca el botón Compartir (el cuadrado con la flecha) y luego «Añadir a pantalla de inicio».':window.__bip?'Se abrirá a pantalla completa, sin la barra de direcciones.':'En Chrome: menú ⋮ → «Instalar aplicación» o «Añadir a pantalla de inicio».'}</div></div>
+    <div style="display:flex;gap:6px">${!ios?`<button class="btn pri sm" id="bInst" ${window.__bip?'':'hidden'}>Instalar</button>`:''}<button class="btn sm" id="bNoInst">✕</button></div></div></div>`;
   const accesos=`<div class="accesos">${NAV.filter(n=>n[0]!=='inicio').map(([k,ic,t])=>`<a class="acc-t" href="#${k}"><span class="acc-i">${ic}</span><span>${esc(t)}</span></a>`).join('')}</div>`;
-  $('#view').innerHTML=`${avis}${accesos}<div class="grid">
+  $('#view').innerHTML=`${inst}${avis}${accesos}<div class="grid">
     <div class="card kpi"><small>Gastado este mes</small><div class="fig-n neg">${eur(g)}</div><small>Media últimos 12 meses: ${eur(mediaG)}</small></div>
     <div class="card kpi"><small>Ingresos este mes</small><div class="fig-n pos">${eur(i)}</div><small>&nbsp;</small></div>
     <div class="card kpi"><small>Ahorro del mes</small><div class="fig-n ${i-g>=0?'pos':'neg'}">${eur(i-g)}</div><small>${g>mediaG&&mediaG?'Vas por encima de tu media':'Por debajo de tu media'}</small></div></div>
     <div class="card"><h3>Gastos de los últimos 12 meses</h3><div class="fig" id="figU"></div></div>
     <div class="card"><h3>En qué se va este mes</h3>${top.map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><b>${eur(v)}</b></div><div class="bar acc" style="width:${(v/tmax*100).toFixed(1)}%"></div></div>`).join('')||'<p class="muted">Aún no hay gastos este mes.</p>'}</div>`;
-  document.querySelectorAll('[data-cv]').forEach(a=>a.onclick=()=>{st.cv=+a.dataset.cv;save()});bars($('#figU'),ult,{color:'var(--acc)'});
+  document.querySelectorAll('[data-cv]').forEach(a=>a.onclick=()=>{st.cv=+a.dataset.cv;save()});{const bi=$('#bInst'),bn=$('#bNoInst');if(bn)bn.onclick=()=>{st.noInst=1;save();$('#cInst').remove()};
+    const show=()=>{if(bi&&window.__bip){bi.hidden=false;$('#tInst').textContent='Se abrirá a pantalla completa, sin la barra de direcciones.'}};show();window.addEventListener('bip',show,{once:true});
+    if(bi)bi.onclick=async()=>{const e=window.__bip;if(!e)return;e.prompt();const r=await e.userChoice;window.__bip=null;if(r.outcome==='accepted')$('#cInst').remove()}}bars($('#figU'),ult,{color:'var(--acc)'});
 }
 function itemMov(x,k){const c=CATS.find(c=>c.id===x.categoria_id);const cu=CTAS.find(c=>c.id===x.cuenta_id);
   return `<div class="it" data-k="${k}"><div><div>${esc(c?.nombre||'—')}</div><div class="muted">${fdate(x.fecha)} · ${esc(cu?.nombre||'')}${x.nota?' · '+esc(x.nota):''}</div></div><div class="amt ${x.importe<0?'neg':'pos'}">${eur(x.importe)}</div></div>`}

@@ -243,3 +243,6 @@ header.top #bOut{padding:3px 10px;font-size:12px;min-height:0;line-height:1.3;bo
 .qa-ctas{align-items:flex-start}
 .qa-ctas>div{flex-wrap:wrap;overflow:visible;gap:5px}
 .qa-ctas button{padding:6px 10px;font-size:13px}
+.qa-row.qa-nota{min-height:0;padding:6px 12px;margin-bottom:8px;border-radius:12px}
+.qa-nota .qa-ri{font-size:16px;flex-basis:28px;width:28px}
+.qa-row.qa-nota input:not([type=date]){font-size:15px;padding:4px 0}

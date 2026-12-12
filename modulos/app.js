@@ -268,7 +268,7 @@ function donut(parts,total,label){const R=54,C=2*Math.PI*R;let off=0;
 async function resumen(){
   const tot=await all('v_resumen_mensual',b=>b.order('anio'));
   const ys=[...new Set(tot.map(r=>r.anio))].sort((a,b)=>b-a);
-  let y=st.ry&&ys.includes(st.ry)?st.ry:ys[0];
+  let y=st.ry&&ys.includes(st.ry)&&(st.ry>=2022||st.ySolo)?st.ry:ys[0];const solo=!!st.ySolo;
   const res=tot.filter(r=>r.anio===y);
   const anios={};tot.forEach(r=>{anios[r.anio]=anios[r.anio]||{g:0,i:0};anios[r.anio][r.tipo==='gasto'?'g':'i']+= +r.importe});
   const a=anios[y]||{g:0,i:0},prev=anios[y-1];const neto=a.i-a.g;const mx=Math.max(a.i,a.g)||1;
@@ -298,7 +298,7 @@ async function resumen(){
   const dif=(v,p)=>p?`<span class="${v<=p?'pos':'neg'}">${v<=p?'▼':'▲'} ${n2(Math.abs(v-p)/p*100,0)}%</span> vs ${y-1}${y===2022?' (solo Fer)':''}`:'';
   $('#hSub').textContent='Resumen anual';
   $('#view').innerHTML=`<div class="tabs ytabs"><span class="ylab">👨‍👩‍👦 Familia</span>${ys.filter(k=>k>=2022).map(k=>`<button class="btn sm ${k===y?'on':''}" data-ry="${k}">${k}</button>`).join('')}</div>
-   <div class="tabs ytabs"><span class="ylab">👤 Solo Fer</span>${ys.filter(k=>k<2022).map(k=>`<button class="btn sm ${k===y?'on':''}" data-ry="${k}">${k}</button>`).join('')}</div>
+   ${ys.some(k=>k<2022)?(solo?`<div class="tabs ytabs"><span class="ylab">👤 Solo Fer</span>${ys.filter(k=>k<2022).map(k=>`<button class="btn sm ${k===y?'on':''}" data-ry="${k}">${k}</button>`).join('')}<button class="btn sm ghost" id="ySolo">Ocultar</button></div>`:`<button class="ysolo" id="ySolo">👤 Ver años anteriores (solo Fer) ▸</button>`):''}
    <div class="ybn ${y>=2022?'fam':'fer'}">${y>=2022?'👨‍👩‍👦 <b>Economía familiar</b> · Fer y Marina, desde 2022':'👤 <b>Solo Fer</b> · antes de 2022 los datos son únicamente de Fer. La economía familiar empieza en 2022.'}</div>
    <div class="card cn"><div class="cnh"><div><small>Ahorro (ingreso neto) ${y}</small><div class="fig-n ${neto>=0?'pos':'neg'}">${neto>=0?'+ ':'− '}${eur(Math.abs(neto))}</div></div><div class="muted" style="text-align:right">${n2(neto/nm,0)} € al mes<br>${a.i?n2(neto/a.i*100,0)+' % de lo ingresado':''}</div></div>
      <div class="hb"><div class="hbn" style="color:#22a2d6">${eur(a.i)}</div><div class="hbb" style="width:${a.i/mx*100}%;background:#22a2d6">Ingreso</div></div>
@@ -307,13 +307,14 @@ async function resumen(){
      <div><div class="dnt" style="color:#22a2d6">Ingreso</div>${donut(I,a.i,'Ingreso')}${legend(I,a.i)}</div>
      <div><div class="dnt" style="color:#f05a5a">Gasto</div>${donut(G,a.g,'Gasto')}${legend(G,a.g)}</div></div></div>
    <div class="card"><h3>Mes a mes</h3><div class="fig" id="figM"></div><p class="muted"><span class="dot" style="background:#22a2d6"></span>Ingreso <span class="dot" style="background:#f05a5a;margin-left:10px"></span>Gasto · gasto medio ${eur(a.g/nm)} al mes</p></div>
-   <div class="card"><h3>Ahorro por año</h3><div class="fig" id="figY"></div><p class="muted">Verde: año con ahorro · rojo: se gastó más de lo que entró. Colores suaves: años solo de Fer (antes de 2022); colores intensos: economía familiar (desde 2022). Hasta 2014 el Excel solo recoge gastos.</p></div>
+   <div class="card"><h3>Ahorro por año</h3><div class="fig" id="figY"></div><p class="muted">Verde: año con ahorro · rojo: se gastó más de lo que entró. ${solo?'Colores suaves: años solo de Fer (antes de 2022); colores intensos: economía familiar (desde 2022). Hasta 2014 el Excel solo recoge gastos.':'Economía familiar, desde 2022.'}</p></div>
    <details class="card"><summary><b>Ver tabla completa de ${y}</b></summary>${block('gasto')}<br>${block('ingreso')}</details>`;
   const el=$('#figM');const drawM=()=>{const W=el.clientWidth,H=el.clientHeight;if(!W)return;const m=Math.max(1,...meses.map(x=>Math.max(x.g,x.i)));const bw=W/12;
     el.innerHTML=`<svg viewBox="0 0 ${W} ${H}">${meses.map((x,i)=>{const hi=x.i/m*(H-30),hg=x.g/m*(H-30);return `<rect x="${i*bw+bw*.12}" y="${H-18-hi}" width="${bw*.36}" height="${hi}" rx="3" fill="#22a2d6"><title>${MES[i]} ingreso ${eur(x.i)}</title></rect><rect x="${i*bw+bw*.52}" y="${H-18-hg}" width="${bw*.36}" height="${hg}" rx="3" fill="#f05a5a"><title>${MES[i]} gasto ${eur(x.g)}</title></rect><text x="${i*bw+bw/2}" y="${H-4}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".7">${MES[i].slice(0,1)}</text>`}).join('')}</svg>`};
   new ResizeObserver(drawM).observe(el);drawM();
-  bars($('#figY'),Object.keys(anios).sort().filter(k=>anios[k].i>0).map(k=>({l:"'"+String(k).slice(2),v:anios[k].i-anios[k].g,c:((anios[k].i-anios[k].g)>=0?(+k===y?'#1c8a4a':'#2bb673'):(+k===y?'#c2361f':'#f05a5a'))+(+k<2022&&+k!==y?'66':'')})));
+  bars($('#figY'),Object.keys(anios).sort().filter(k=>anios[k].i>0&&(solo||+k>=2022)).map(k=>({l:"'"+String(k).slice(2),v:anios[k].i-anios[k].g,c:((anios[k].i-anios[k].g)>=0?(+k===y?'#1c8a4a':'#2bb673'):(+k===y?'#c2361f':'#f05a5a'))+(+k<2022&&+k!==y?'66':'')})));
   document.querySelectorAll('[data-ry]').forEach(b=>b.onclick=()=>{st.ry=+b.dataset.ry;save();resumen()});
+  const ysb=$('#ySolo');if(ysb)ysb.onclick=()=>{st.ySolo=!solo;if(!st.ySolo&&st.ry<2022)st.ry=null;save();resumen()};
 }
 
 async function nominas(){

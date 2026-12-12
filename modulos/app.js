@@ -60,7 +60,7 @@ function bars(el,data,{fmt=eur,color='var(--sky)'}={}){
 
 /* ---------- vistas ---------- */
 const VIEWS={inicio,movs,resumen,nominas,luz,agua,vivienda,clima,coches,consumo,super_,cumples,familia};
-const NAV=[['inicio','⌂','Inicio'],['movs','≡','Movimientos'],['resumen','▤','Años'],['nominas','€','Nóminas'],['luz','ϟ','Luz'],['agua','💧','Agua'],['vivienda','🏡','Vivienda e hipoteca'],['clima','❄','A/C y Calefacción'],['coches','🚗','Coches'],['consumo','⛽','Consumo'],['super_','🛒','Súper'],['cumples','🎂','Cumpleaños'],['familia','♥','Familia']];
+const NAV=[['inicio','⌂','Inicio'],['movs','≡','Movimientos'],['resumen','▤','Años'],['nominas','€','Nóminas'],['luz','ϟ','Luz'],['agua','💧','Agua'],['clima','❄','A/C y Calefacción'],['vivienda','🏡','Vivienda e hipoteca'],['coches','🚗','Coches'],['consumo','⛽','Consumo'],['super_','🛒','Súper'],['cumples','🎂','Cumpleaños'],['familia','♥','Familia']];
 function route(){const h=(location.hash||'#inicio').slice(1);const v=VIEWS[h]?h:'inicio';if(v==='movs'){const d=new Date();st.anio=d.getFullYear();st.mes=d.getMonth()+1}
   $('#nav').innerHTML=NAV.map(([k,i,t])=>`<a href="#${k}" class="${k===v?'on':''}"><b>${i}</b>${t}</a>`).join('');
   $('#hTitle').textContent=NAV.find(n=>n[0]===v)[2];{let d=$('#hDate');if(!d){d=document.createElement('span');d.id='hDate';$('#hTitle').after(d)}const t=new Date();d.textContent=String(t.getDate()).padStart(2,'0')+'/'+String(t.getMonth()+1).padStart(2,'0')+'/'+t.getFullYear()}$('#view').innerHTML='<p class="muted">Cargando…</p>';VIEWS[v]().catch(e=>{$('#view').innerHTML=`<p class="neg">${esc(e.message)}</p>`})}

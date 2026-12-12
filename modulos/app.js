@@ -195,10 +195,8 @@ async function inicio(){
     <div class="card kpi"><small>Ingresos este mes</small><div class="fig-n pos">${eur(i)}</div><small>&nbsp;</small></div>
     <div class="card kpi"><small>Ahorro del mes</small><div class="fig-n ${i-g>=0?'pos':'neg'}">${eur(i-g)}</div><small>${g>mediaG&&mediaG?'Vas por encima de tu media':'Por debajo de tu media'}</small></div></div>
     <div class="card"><h3>Gastos de los últimos 12 meses</h3><div class="fig" id="figU"></div></div>
-    <div class="card"><h3>En qué se va este mes</h3>${top.map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><b>${eur(v)}</b></div><div class="bar acc" style="width:${(v/tmax*100).toFixed(1)}%"></div></div>`).join('')||'<p class="muted">Aún no hay gastos este mes.</p>'}</div>
-    <div class="card"><h3>Últimos movimientos</h3><div class="list" id="lstU">${mov.slice(0,8).map((x,k)=>itemMov(x,k)).join('')||'<p class="muted">Nada apuntado este mes.</p>'}</div></div>`;
+    <div class="card"><h3>En qué se va este mes</h3>${top.map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><b>${eur(v)}</b></div><div class="bar acc" style="width:${(v/tmax*100).toFixed(1)}%"></div></div>`).join('')||'<p class="muted">Aún no hay gastos este mes.</p>'}</div>`;
   document.querySelectorAll('[data-cv]').forEach(a=>a.onclick=()=>{st.cv=+a.dataset.cv;save()});bars($('#figU'),ult,{color:'var(--acc)'});
-  $('#lstU').onclick=e=>{const it=e.target.closest('[data-k]');if(it)movForm(mov[+it.dataset.k],route)};
 }
 function itemMov(x,k){const c=CATS.find(c=>c.id===x.categoria_id);const cu=CTAS.find(c=>c.id===x.cuenta_id);
   return `<div class="it" data-k="${k}"><div><div>${esc(c?.nombre||'—')}</div><div class="muted">${fdate(x.fecha)} · ${esc(cu?.nombre||'')}${x.nota?' · '+esc(x.nota):''}</div></div><div class="amt ${x.importe<0?'neg':'pos'}">${eur(x.importe)}</div></div>`}

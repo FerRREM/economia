@@ -89,34 +89,42 @@ const mueveDia=(f,n)=>{const d=new Date(f+'T12:00:00');d.setDate(d.getDate()+n);
 function movForm(r,reload){
   const cat0=r?CATS.find(c=>c.id===r.categoria_id):null;
   const S={importe:r?String(Math.abs(r.importe)).replace('.',','):'',tipo:cat0?.tipo||'gasto',cat:cat0||null,nota:r?.nota||'',fecha:r?.fecha||hoy(),
-    cuenta:r?.cuenta_id||+(st.qaCuenta||1)};
+    cuenta:r?.cuenta_id||+(st.qaCuenta||1),dest:+(st.qaDest||0)};
+  if(!S.dest||S.dest===S.cuenta)S.dest=S.cuenta===3?1:3;
   document.querySelector('.qa')?.remove();
   const el=document.createElement('div');el.className='qa';document.body.appendChild(el);document.body.style.overflow='hidden';
   const cerrar=()=>{el.remove();document.body.style.overflow=''};
   const draw=()=>{
-    const ok=parseFloat(S.importe.replace(',','.'))>0&&S.cat;
+    const TR=!r&&S.tipo==='traspaso';const okF=()=>parseFloat(S.importe.replace(',','.'))>0&&(TR?S.cuenta!==S.dest:!!S.cat);const ok=okF();
+    const chips=(sel,attr)=>CTAS.filter(c=>c.activa!==false).map(c=>`<button data-${attr}="${c.id}" class="${sel===c.id?'on':''}">${esc(c.nombre)}</button>`).join('');
     el.innerHTML=`<div class="qa-top"><button class="qa-x" id="qaX" aria-label="Cerrar">✕</button><b>${r?'Editar movimiento':'Apuntar movimiento'}</b>${r?'<button class="qa-del" id="qaDel">Borrar</button>':'<span></span>'}</div>
       <div class="qa-body">
         <div class="qa-seg">${[['gasto','Gasto'],['ingreso','Ingreso'],['traspaso','Traspaso']].map(([k,t])=>`<button data-t="${k}" class="${S.tipo===k?'on t-'+k:''}">${t}</button>`).join('')}</div>
         <label class="qa-imp t-${S.tipo}"><input id="qaImp" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(S.importe)}"><span>€</span></label>
-        <button class="qa-row qa-cat" id="qaCat">${S.cat?catIco(S.cat)+`<span class="qa-cn">${esc(S.cat.nombre)}<small>${esc(padreDe(S.cat))}</small></span>`:circ('?','#c5ccd6')+'<span class="qa-cn ph">Elige categoría</span>'}<span class="qa-go">›</span></button>
+        ${TR?'':`<button class="qa-row qa-cat" id="qaCat">${S.cat?catIco(S.cat)+`<span class="qa-cn">${esc(S.cat.nombre)}<small>${esc(padreDe(S.cat))}</small></span>`:circ('?','#c5ccd6')+'<span class="qa-cn ph">Elige categoría</span>'}<span class="qa-go">›</span></button>`}
         <label class="qa-row qa-nota"><span class="qa-ri">📝</span><input id="qaNota" placeholder="Escribe una nota" value="${esc(S.nota)}"></label>
         <div class="qa-row qa-dt"><span class="qa-ri">📅</span><button class="qa-arr" data-d="-1">‹</button><label class="qa-fecha">${fechaLarga(S.fecha)}<input type="date" id="qaF" value="${S.fecha}"></label><button class="qa-arr" data-d="1">›</button></div>
-        <div class="qa-row qa-ctas"><span class="qa-ri">👛</span><div>${CTAS.filter(c=>c.activa!==false).map(c=>`<button data-c="${c.id}" class="${S.cuenta===c.id?'on':''}">${esc(c.nombre)}</button>`).join('')}</div></div>
+        ${TR?`<div class="qa-row qa-ctas qa-tr"><span class="qa-ri"><small>Sale de</small>📤</span><div>${chips(S.cuenta,'c')}</div></div><div class="qa-row qa-ctas qa-tr"><span class="qa-ri"><small>Entra en</small>📥</span><div>${chips(S.dest,'d')}</div></div>${S.cuenta===S.dest?'<p class="muted" style="margin:0 4px">Elige dos cuentas distintas.</p>':''}`:`<div class="qa-row qa-ctas"><span class="qa-ri">👛</span><div>${chips(S.cuenta,'c')}</div></div>`}
       </div>
       <div class="qa-bot"><button class="btn pri qa-save" id="qaSave" ${ok?'':'disabled'}>Guardar</button></div>`;
     const imp=$('#qaImp');
-    imp.oninput=()=>{S.importe=imp.value.replace(/[^0-9.,]/g,'');if(imp.value!==S.importe)imp.value=S.importe;$('#qaSave').disabled=!(parseFloat(S.importe.replace(',','.'))>0&&S.cat)};
+    imp.oninput=()=>{S.importe=imp.value.replace(/[^0-9.,]/g,'');if(imp.value!==S.importe)imp.value=S.importe;$('#qaSave').disabled=!okF()};
     $('#qaNota').oninput=e=>S.nota=e.target.value;
     $('#qaX').onclick=cerrar;
     el.querySelectorAll('.qa-seg [data-t]').forEach(b=>b.onclick=()=>{S.tipo=b.dataset.t;if(S.cat&&S.cat.tipo!==S.tipo)S.cat=null;draw()});
     el.querySelectorAll('.qa-arr').forEach(b=>b.onclick=()=>{S.fecha=mueveDia(S.fecha,+b.dataset.d);draw()});
     $('#qaF').onchange=e=>{if(e.target.value){S.fecha=e.target.value;draw()}};
     el.querySelectorAll('.qa-ctas [data-c]').forEach(b=>b.onclick=()=>{S.cuenta=+b.dataset.c;draw()});
-    $('#qaCat').onclick=()=>pickCat(S.tipo,c=>{S.cat=c;S.tipo=c.tipo;draw()});
+    el.querySelectorAll('.qa-ctas [data-d]').forEach(b=>b.onclick=()=>{S.dest=+b.dataset.d;draw()});
+    if(!TR)$('#qaCat').onclick=()=>pickCat(S.tipo,c=>{S.cat=c;S.tipo=c.tipo;draw()});
     if(r)$('#qaDel').onclick=async()=>{const b=$('#qaDel');if(!b.dataset.c){b.dataset.c=1;b.textContent='¿Seguro?';return}
       await q(sb.from('movimientos').delete().eq('id',r.id));cerrar();toast('Borrado');reload()};
-    $('#qaSave').onclick=async()=>{const v=parseFloat(S.importe.replace(',','.'));if(!(v>0)||!S.cat)return;
+    $('#qaSave').onclick=async()=>{const v=parseFloat(S.importe.replace(',','.'));if(!okF())return;
+      if(TR){const nm=id=>CTAS.find(c=>c.id===id)?.nombre||'';const cs=CATS.find(c=>c.tipo==='traspaso'&&/saliente/i.test(c.nombre)),ce=CATS.find(c=>c.tipo==='traspaso'&&/entrante/i.test(c.nombre));
+        const extra=S.nota?' · '+S.nota:'';$('#qaSave').disabled=true;
+        try{await q(sb.from('movimientos').insert([{fecha:S.fecha,importe:-v,categoria_id:cs.id,cuenta_id:S.cuenta,nota:'Enviado a '+nm(S.dest)+extra,origen:'app'},{fecha:S.fecha,importe:v,categoria_id:ce.id,cuenta_id:S.dest,nota:'Recibido de '+nm(S.cuenta)+extra,origen:'app'}]))}
+        catch(e){$('#qaSave').disabled=false;return}
+        st.qaCuenta=S.cuenta;st.qaDest=S.dest;save();QA_FREC=null;cerrar();toast('Traspaso guardado');reload();return}
       const signo=(S.cat.tipo==='gasto'||(S.cat.tipo==='traspaso'&&S.cat.nombre.toLowerCase().includes('saliente')))?-1:1;
       const rec={fecha:S.fecha,importe:signo*v,categoria_id:S.cat.id,cuenta_id:S.cuenta,nota:S.nota||null};
       $('#qaSave').disabled=true;

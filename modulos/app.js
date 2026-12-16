@@ -1337,21 +1337,23 @@ async function familia(){
       return `<div class="vi ${h&&h.fecha?'ok':'fut'}" data-hk="${esc(c)}|${esc(t)}"><span class="vic">${h&&h.fecha?'✓':'·'}</span><span style="flex:1">${esc(t)}</span><span class="muted" style="text-align:right">${h&&h.fecha?fdate(h.fecha)+(nac?'<br>'+edadTxt(nac,h.fecha):''):''}</span></div>`}).join('')}
       <button class="btn sm" data-hn="${esc(c)}" style="margin-top:8px">+ Otro</button></div>`).join('');
   }
-  $('#view').innerHTML=`<div class="pchips">${P.map(x=>{const [e,c]=pe(x);return `<button class="pch ${x.id===p.id?'on':''}" data-fp="${x.id}" style="--c:${c}"><span class="pav">${e}</span>${esc(x.nombre)}</button>`}).join('')}</div>
-    <div class="tabs stabs">${SECS.map(([k,i,t])=>`<button class="btn sm ${k===sec?'on':''}" data-fs="${k}">${i} ${t}</button>`).join('')}</div>
-    <div class="card phd" style="--c:${col}"><div class="phr"><span class="pav big">${emo}</span><div style="flex:1"><h2>${esc(p.nombre)}</h2>
+  const cab=sec==='cre'?`<div class="card phd" style="--c:${col}"><div class="phr"><span class="pav big">${emo}</span><div style="flex:1"><h2>${esc(p.nombre)}</h2>
       <div>${nac?`${edadTxt(nac)} · nació el ${fdate(nac)}`:p.fecha_prevista?`En camino 💛 · llegada prevista el ${fdate(p.fecha_prevista)} (faltan ${Math.max(0,Math.round((new Date(p.fecha_prevista)-new Date(T))/864e5))} días)`:'Añade la fecha de nacimiento'}</div></div></div>
       <div class="pdt">${[['🩸 Grupo',p.grupo_sanguineo],['💳 Tarjeta',p.tarjeta_sanitaria],['🏥 Centro',p.centro_salud],[nino?'👩‍⚕️ Pediatra':'👩‍⚕️ Médico',p.medico],['⚖️ Peso',lp?n2(lp.peso_g/1000,2).replace(/,?0+$/,'')+' kg · '+fdate(lp.fecha):null],['📏 Altura',lt?n2(lt.altura_cm,1).replace(/,0$/,'')+' cm · '+fdate(lt.fecha):null]].map(([k,v])=>`<span><small>${k}</small>${v?esc(v):'<i>sin anotar</i>'}</span>`).join('')}</div>${dosisH}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" id="bEdP">✏️ Editar datos</button><button class="btn sm" id="bFi">🖨️ Ficha para el médico</button></div></div>
-    ${body}`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" id="bEdP">✏️ Editar datos</button><button class="btn sm" id="bFi">🖨️ Ficha para el médico</button></div></div>`:`<div class="card phd phc" style="--c:${col}"><div class="phr"><span class="pav">${emo}</span><div style="flex:1"><h2>${esc(p.nombre)}</h2>
+      <div>${nac?edadTxt(nac):p.fecha_prevista?'En camino 💛 · '+fdate(p.fecha_prevista):''}${lp?` · ${n2(lp.peso_g/1000,2).replace(/,?0+$/,'')} kg`:''}${p.grupo_sanguineo?' · 🩸 '+esc(p.grupo_sanguineo):''}</div>
+      ${p.alergias&&!/^ningun|^no\b/i.test(p.alergias)?`<div class="phc-al">⚠️ Alergias: ${esc(p.alergias)}</div>`:''}</div></div></div>`;
+  $('#view').innerHTML=`<div class="pchips">${P.map(x=>{const [e,c]=pe(x);return `<button class="pch ${x.id===p.id?'on':''}" data-fp="${x.id}" style="--c:${c}"><span class="pav">${e}</span>${esc(x.nombre)}</button>`}).join('')}</div>
+    <div class="tabs stabs">${SECS.map(([k,i,t])=>`<button class="btn sm ${k===sec?'on':''}" data-fs="${k}">${i} ${t}</button>`).join('')}</div>
+    ${cab}${body}`;
   document.querySelectorAll('[data-fp]').forEach(b=>b.onclick=()=>{st.fp=+b.dataset.fp;save();familia()});
   document.querySelectorAll('[data-fs]').forEach(b=>b.onclick=()=>{st.fsec=b.dataset.fs;save();familia()});
-  $('#bEdP').onclick=()=>openForm({title:'Datos de '+p.nombre,fields:FP,values:p,onSave:async o=>{await q(sb.from('hijos').update(o).eq('id',p.id));Object.assign(p,o);familia()}});
+  const bE=$('#bEdP');if(bE)bE.onclick=()=>openForm({title:'Datos de '+p.nombre,fields:FP,values:p,onSave:async o=>{await q(sb.from('hijos').update(o).eq('id',p.id));Object.assign(p,o);familia()}});
   const bD=$('#bDos');if(bD)bD.onclick=()=>openForm({title:'Dosis de la pediatra · '+p.nombre,
     fields:[{k:'dosis_paracetamol',label:'Paracetamol 100 mg/ml: ml por toma (ej. 2,2 ml)'},{k:'dosis_ibuprofeno',label:'Ibuprofeno 40 mg/ml: ml por toma (ej. 2,5 ml)'},{k:'dosis_peso_kg',label:'Peso con el que la indicó (kg)',type:'number'}],
     values:{dosis_paracetamol:p.dosis_paracetamol,dosis_ibuprofeno:p.dosis_ibuprofeno,dosis_peso_kg:p.dosis_peso_kg??(lp?lp.peso_g/1000:null)},
     onSave:async o=>{o.dosis_paracetamol=o.dosis_paracetamol||null;o.dosis_ibuprofeno=o.dosis_ibuprofeno||null;await q(sb.from('hijos').update(o).eq('id',p.id));Object.assign(p,o);familia()}});
-  $('#bFi').onclick=()=>ficha(p,{me,vi,md,va,medAct,nino,pc});
+  const bF=$('#bFi');if(bF)bF.onclick=()=>ficha(p,{me,vi,md,va,medAct,nino,pc});
   const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
   on('#bMe',()=>formAdd('Nueva medida de '+p.nombre,'hijos_medidas',FM,{fecha:T},reload,preM));
   on('#bVi',()=>formAdd('Nueva visita de '+p.nombre,'hijos_medico',FV,{fecha:T,tipo:nino?'Pediatra':'Médico de familia'},reload,pid));

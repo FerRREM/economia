@@ -131,13 +131,13 @@ function movForm(r,reload){
         const extra=S.nota?' · '+S.nota:'';$('#qaSave').disabled=true;
         try{await q(sb.from('movimientos').insert([{fecha:S.fecha,importe:-v,categoria_id:cs.id,cuenta_id:S.cuenta,nota:'Enviado a '+nm(S.dest)+extra,origen:'app'},{fecha:S.fecha,importe:v,categoria_id:ce.id,cuenta_id:S.dest,nota:'Recibido de '+nm(S.cuenta)+extra,origen:'app'}]))}
         catch(e){$('#qaSave').disabled=false;return}
-        st.qaCuenta=S.cuenta;st.qaDest=S.dest;save();QA_FREC=null;cerrar();toast('Traspaso guardado');reload();return}
+        st.qaCuenta=S.cuenta;st.qaDest=S.dest;save();QA_FREC=null;QA_HIST=null;cerrar();toast('Traspaso guardado');reload();return}
       const signo=(S.cat.tipo==='gasto'||(S.cat.tipo==='traspaso'&&S.cat.nombre.toLowerCase().includes('saliente')))?-1:1;
       const rec={fecha:S.fecha,importe:signo*v,categoria_id:S.cat.id,cuenta_id:S.cuenta,nota:S.nota||null};
       $('#qaSave').disabled=true;
       try{if(r)await q(sb.from('movimientos').update(rec).eq('id',r.id));else await q(sb.from('movimientos').insert({...rec,origen:'app'}));}
       catch(e){$('#qaSave').disabled=false;return}
-      st.qaCuenta=S.cuenta;save();QA_FREC=null;cerrar();toast('Guardado');reload()};
+      st.qaCuenta=S.cuenta;save();QA_FREC=null;QA_HIST=null;cerrar();toast('Guardado');reload()};
   };
   draw();
   if(!r)setTimeout(()=>$('#qaImp')?.focus(),50);
@@ -266,11 +266,19 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
   $('#mBus').oninput=draw;$('#mCat').onchange=draw;load();
   q(sb.from('v_saldos').select('*')).then(S=>{S=S.filter(x=>x.activa!==false&&(+x.saldo||x.ultimo));const tot=S.reduce((a,b)=>a+ +b.saldo,0);
     const inv=x=>/trade|axa|fondo|plan|bolsa/i.test(x.nombre);const sub=f=>S.filter(f).reduce((a,b)=>a+ +b.saldo,0);
-    const fila=x=>`<div class="sav-r"><span>${esc(x.nombre)}</span><b class="${+x.saldo<0?'gas':''}">${eur(+x.saldo)}</b></div>`;
+    const fila=x=>`<button type="button" class="sav-r" data-cta="${x.cuenta_id}"><span>${esc(x.nombre)}</span><b class="${+x.saldo<0?'gas':''}">${eur(+x.saldo)}<i>✎</i></b></button>`;
     $('#mSav').innerHTML=`<details class="sav-d"><summary class="sav-h"><span>💰 Ahorro total<small>bancos, efectivo e inversión</small></span><b>${eur(tot)}</b></summary>
       <div class="sav-g"><div class="sav-t"><span>Cuentas y efectivo</span><b>${eur(sub(x=>!inv(x)))}</b></div>${S.filter(x=>!inv(x)).sort((a,b)=>b.saldo-a.saldo).map(fila).join('')}</div>
       <div class="sav-g"><div class="sav-t"><span>Inversión</span><b>${eur(sub(inv))}</b></div>${S.filter(inv).sort((a,b)=>b.saldo-a.saldo).map(fila).join('')}</div>
-      <p class="muted sav-n">Saldo calculado con los movimientos apuntados en la app.</p></details>`}).catch(()=>{});
+      <p class="muted sav-n">Saldo calculado con los movimientos apuntados. Toca una cuenta para corregir su saldo real.</p></details>`;
+    $('#mSav').querySelectorAll('[data-cta]').forEach(b=>b.onclick=()=>{const x=S.find(y=>y.cuenta_id==b.dataset.cta);const ant=+x.saldo;
+      openForm({title:'Corregir saldo · '+x.nombre,fields:[{k:'real',label:'Saldo real ahora (€)',type:'number',wide:1},{k:'fecha',label:'Fecha',type:'date'},{k:'nota',label:'Motivo (opcional)'}],
+        values:{real:ant.toFixed(2),fecha:new Date().toISOString().slice(0,10)},
+        onSave:async o=>{if(o.real==null||isNaN(o.real))throw new Error('Pon el saldo real');const dif=Math.round((o.real-ant)*100)/100;if(!dif)return;
+          const ca=CATS.find(c=>c.tipo==='traspaso'&&/ajuste/i.test(c.nombre));
+          await q(sb.from('movimientos').insert({fecha:o.fecha||new Date().toISOString().slice(0,10),importe:dif,categoria_id:ca.id,cuenta_id:x.cuenta_id,nota:'Ajuste de saldo: '+eur(ant)+' → '+eur(o.real)+(o.nota?' · '+o.nota:''),origen:'app'}));
+          QA_HIST=null;movs()}})});
+  }).catch(()=>{});
   $('#mLst').onclick=e=>{const it=e.target.closest('[data-k]');if(it)movForm(mov[+it.dataset.k],movs)};
 }
 

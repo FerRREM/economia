@@ -240,10 +240,11 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
      <div class="mc-r ing"><span>Ingresos</span><b>${eur(d.i)}</b></div><div class="mc-r gas"><span>Gastos</span><b>${eur(d.g)}</b></div>
      <div class="mc-r aho"><span>Ahorro${pct!=null?` <small>(${pct} %)</small>`:''}</span><b>${eur(a)}</b></div>
      ${M?`<div class="mc-m"><div class="mc-mt">Media de los ${M.n} meses anteriores</div><div class="mc-mg"><span class="ing">${eur(M.i)}</span><span class="gas">${eur(M.g)}</span><span class="aho">${eur(M.a)}</span></div>
-       <div class="mc-cmp">${cur?'Llevas':'Fue'} ${a>=M.a?'<b class="ing">'+eur(a-M.a)+' más</b>':'<b class="gas">'+eur(M.a-a)+' menos</b>'} de ahorro que la media</div></div>`:''}</div>`};
+       <div class="mc-cmp">${cur?'Llevas':'Fue'} ${a>=M.a?'<b class="ing">'+eur(a-M.a)+' más</b>':'<b class="gas">'+eur(M.a-a)+' menos</b>'} de ahorro que la media</div></div>`:''}
+     <button class="mc-more" data-des="${k}">Ver desglose por categorías ▾</button></div>`};
   const selK=st.anio*100+st.mes;
   $('#view').innerHTML=`<div class="card sav" id="mSav"><div class="sav-h"><span>Ahorro total</span><b class="muted">…</b></div></div><div class="mcar-w"><div class="mcar" id="mCar"><div class="mc-sp"></div>${keys.map(card).join('')}<div class="mc-sp"></div></div><div class="muted mcar-hint">← desliza para ver meses anteriores</div></div>
-    <div id="mExtra"></div>
+    <div id="mDes"></div><div id="mExtra"></div>
     <div class="tools"><select id="mCat"><option value="">Todas las categorías</option>${CATS.map(c=>`<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</select><input id="mBus" placeholder="Buscar en notas o categoría"></div>
     <div class="card list" id="mLst"></div>`;
   const car=$('#mCar');const go=(k,smooth)=>{const el=car.querySelector(`.mc[data-k="${k}"]`)||car.querySelector('.mc:last-of-type');const d=el.getBoundingClientRect().left-car.getBoundingClientRect().left-(car.clientWidth-el.clientWidth)/2;car.scrollTo({left:car.scrollLeft+d,behavior:smooth?'smooth':'auto'})};
@@ -256,19 +257,36 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
     $('#mExtra').innerHTML=`<div class="card"><h3>Gastos de los 12 meses hasta ${MESL[st.mes-1]}</h3><div class="fig" id="figMU"></div></div>
      <div class="card"><h3>En qué se va ${kSel===kNow?'este mes':'en '+MESL[st.mes-1]}</h3>${top.map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><b>${eur(v)}</b></div><div class="bar acc" style="width:${(v/tmax*100).toFixed(1)}%"></div></div>`).join('')||'<p class="muted">No hay gastos apuntados.</p>'}</div>`;
     bars($('#figMU'),ult,{color:'var(--acc)'})};
+  const OPEN=st.mdesG=st.mdesG||{};
+  const desglose=()=>{const el=$('#mDes');if(!st.mdes){el.innerHTML='';car.querySelectorAll('.mc-more').forEach(b=>b.textContent='Ver desglose por categorías ▾');return}
+    car.querySelectorAll('.mc-more').forEach(b=>b.textContent=+b.dataset.des===st.anio*100+st.mes?'Ocultar desglose ▴':'Ver desglose por categorías ▾');
+    const sec=tipo=>{const P={};mov.forEach(x=>{const c=CATS.find(c=>c.id===x.categoria_id);if(!c||c.tipo!==tipo)return;const pd=padreDe(c);const v=tipo==='gasto'?-x.importe:+x.importe;
+        P[pd]=P[pd]||{t:0,c:{}};P[pd].t+=v;const o=P[pd].c[c.id]=P[pd].c[c.id]||{c,t:0,n:0};o.t+=v;o.n++});
+      const ks=Object.keys(P).sort((a,b)=>(PORDEN.indexOf(a)+1||99)-(PORDEN.indexOf(b)+1||99));const tot=ks.reduce((a,k)=>a+P[k].t,0);
+      if(!ks.length)return `<p class="muted">Sin ${tipo==='gasto'?'gastos':'ingresos'} apuntados.</p>`;
+      return ks.map(k=>{const g=P[k],id=tipo+'|'+k,op=!!OPEN[id],col=(PADRES[k]||PADRES.Otros)[1];
+        const cs=Object.values(g.c).sort((a,b)=>(a.c.orden??999)-(b.c.orden??999)||a.c.nombre.localeCompare(b.c.nombre));
+        return `<div class="dg"><button class="dg-h" data-dg="${esc(id)}">${circ((PADRES[k]||PADRES.Otros)[0],col)}<span class="dg-n">${esc(k)}<small>${cs.length} categoría${cs.length>1?'s':''} · ${tot?Math.round(g.t/tot*100):0} %</small></span><b>${eur(g.t)}</b><span class="dg-ch">${op?'▴':'▾'}</span></button>
+          ${op?`<div class="dg-b">${cs.map(o=>`<button class="dg-r" data-dgc="${o.c.id}"><span>${esc(o.c.nombre)} <small class="muted">· ${o.n} mov.</small></span><b>${eur(o.t)}</b></button>`).join('')}</div>`:''}</div>`}).join('')+`<div class="dg-tot"><span>Total</span><b>${eur(tot)}</b></div>`};
+    el.innerHTML=`<div class="card dgc"><div class="tools"><h3>Desglose de ${MESL[st.mes-1]} ${st.anio}</h3><button class="btn sm" id="dgAll">${Object.values(OPEN).some(Boolean)?'Plegar todo':'Desplegar todo'}</button></div>
+      <h4 class="dg-t gas">Gastos</h4>${sec('gasto')}<h4 class="dg-t ing">Ingresos</h4>${sec('ingreso')}<p class="muted" style="font-size:12px;margin:8px 0 0">Los traspasos entre cuentas no cuentan. Toca una categoría para ver sus movimientos abajo.</p></div>`;
+    el.querySelectorAll('[data-dg]').forEach(b=>b.onclick=()=>{OPEN[b.dataset.dg]=!OPEN[b.dataset.dg];save();desglose()});
+    el.querySelector('#dgAll').onclick=()=>{const any=Object.values(OPEN).some(Boolean);el.querySelectorAll('[data-dg]').forEach(b=>OPEN[b.dataset.dg]=!any);save();desglose()};
+    el.querySelectorAll('[data-dgc]').forEach(b=>b.onclick=()=>{$('#mCat').value=b.dataset.dgc;draw();$('#mLst').scrollIntoView({behavior:'smooth'})})};
   const draw=()=>{const t=($('#mBus').value||'').toLowerCase(),cf=$('#mCat').value;
     const L=mov.filter(x=>(!cf||x.categoria_id==cf)&&(!t||(CATS.find(c=>c.id===x.categoria_id)?.nombre+' '+(x.nota||'')).toLowerCase().includes(t)));
     const tp=x=>CATS.find(c=>c.id===x.categoria_id)?.tipo;const ing=L.filter(x=>tp(x)==='ingreso').reduce((a,b)=>a+ +b.importe,0),gas=-L.filter(x=>tp(x)==='gasto').reduce((a,b)=>a+ +b.importe,0),ntr=L.filter(x=>tp(x)==='traspaso').length;
     $('#mLst').innerHTML=`<p class="muted">${MESL[st.mes-1]} ${st.anio} · ${L.length} movimientos · ingresos ${eur(ing)} · gastos ${eur(gas)}${ntr?` · ${ntr} traspasos (no cuentan como gasto ni ingreso)`:''}</p>`+L.map(x=>itemMov(x,mov.indexOf(x))).join('')};
   const load=async()=>{const ini=`${st.anio}-${String(st.mes).padStart(2,'0')}-01`;const fin=new Date(st.anio,st.mes,1);const fs=`${fin.getFullYear()}-${String(fin.getMonth()+1).padStart(2,'0')}-01`;
     $('#hSub').textContent=MESL[st.mes-1]+' de '+st.anio;const me=++cargando;
-    const d=await q(sb.from('movimientos').select('*').gte('fecha',ini).lt('fecha',fs).order('fecha',{ascending:false}).order('id',{ascending:false}).limit(2000));if(me!==cargando)return;mov=d;extra();draw()};
+    const d=await q(sb.from('movimientos').select('*').gte('fecha',ini).lt('fecha',fs).order('fecha',{ascending:false}).order('id',{ascending:false}).limit(2000));if(me!==cargando)return;mov=d;desglose();extra();draw()};
   car.querySelectorAll('.mc').forEach(c=>c.classList.toggle('on',+c.dataset.k===selK));
   car.onscroll=()=>{clearTimeout(tmo);tmo=setTimeout(()=>{const mid=car.scrollLeft+car.clientWidth/2+car.offsetLeft;let best=null,bd=1e9;
     car.querySelectorAll('.mc').forEach(c=>{const dd=Math.abs(c.offsetLeft+c.clientWidth/2-mid);if(dd<bd){bd=dd;best=c}});
     if(!best)return;const k=+best.dataset.k;car.querySelectorAll('.mc').forEach(c=>c.classList.toggle('on',c===best));
     if(k!==st.anio*100+st.mes){st.anio=Math.floor(k/100);st.mes=k%100;save();load()}},140)};
-  car.onclick=e=>{const c=e.target.closest('.mc');if(c)go(+c.dataset.k,1)};
+  car.onclick=e=>{const b=e.target.closest('.mc-more');if(b){const k=+b.dataset.des;if(k===st.anio*100+st.mes){st.mdes=!st.mdes;save();desglose();if(st.mdes)$('#mDes').scrollIntoView({behavior:'smooth',block:'start'})}else{st.mdes=true;save();go(k,1)}return}
+    const c=e.target.closest('.mc');if(c)go(+c.dataset.k,1)};
   $('#mBus').oninput=draw;$('#mCat').onchange=draw;load();
   q(sb.from('v_saldos').select('*')).then(S=>{S=S.filter(x=>x.activa!==false&&(+x.saldo||x.ultimo));const tot=S.reduce((a,b)=>a+ +b.saldo,0);
     const inv=x=>/trade|axa|fondo|plan|bolsa/i.test(x.nombre);const sub=f=>S.filter(f).reduce((a,b)=>a+ +b.saldo,0);

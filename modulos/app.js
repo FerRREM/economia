@@ -543,7 +543,42 @@ async function subirClima(files,FA){
       onSave:async o=>{const rec={...o,...extra,origen:'PDF '+f.name.replace(/\.pdf$/i,'')};
         if(ex)await q(sb.from('agua_caliente').update(rec).eq('id',ex.id));else await q(sb.from('agua_caliente').insert(rec))}})}
   clima()}
-window.leeNominaPdf=leeNominaPdf;window.leeLuz=leeLuz;window.leeRemica=leeRemica;window.pdfLineas=pdfLineas;window.nomFila=nomFila;
+function leeAgua(L,nombre){
+  const T=L.join('\n'),T1=L.join(' '),U=T.toUpperCase();const R={};
+  const aq=/AQUALIA/.test(U),cy=/CANAL DE ISABEL/.test(U);
+  R.compania=aq?'FCC Aqualia':cy?'Canal de Isabel II':null;R.casa=aq||/QUINTANAR/.test(U)?'Quintanar':'Rivas';
+  const g=(re)=>{const m=T1.match(re);return m?m[1]:null};
+  R.num_factura=g(/Factura\s*N[ºo°]?\s*:?\s*([A-Z0-9]{8,})/i)||g(/N[ºo°]\s*(?:de\s*)?factura\s*:?\s*([A-Z0-9]{8,})/i);
+  const fe=g(/Fecha (?:de )?(?:emisi[oó]n|factura)\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i);
+  const la=T1.match(/LECTURA ANTERIOR\s*:?\s*([\d.,]+)\s*(?:FECHA\s*:?\s*)?(\d{2}\/\d{2}\/\d{4})?/i),lc=T1.match(/LECTURA ACTUAL\s*:?\s*([\d.,]+)\s*(?:FECHA\s*:?\s*)?(\d{2}\/\d{2}\/\d{4})?/i);
+  if(la){R.lectura_anterior=fNum(la[1]);if(la[2])R.fecha_inicio=fFecha(la[2])}
+  if(lc){R.lectura_actual=fNum(lc[1]);if(lc[2])R.fecha_fin=fFecha(lc[2])}
+  if(!R.fecha_fin){const p=T1.match(/(\d{2}\/\d{2}\/\d{4})\s*(?:-|al|a|hasta)\s*(\d{2}\/\d{2}\/\d{4})/);if(p){R.fecha_inicio=R.fecha_inicio||fFecha(p[1]);R.fecha_fin=fFecha(p[2])}}
+  const c=g(/\bCONSUMO\s*:\s*([\d.,]+)/i)||g(/Consumo(?: facturado)?\s*:?\s*([\d.,]+)\s*m\s*[3³]/i);
+  R.m3=c!=null?fNum(c):(R.lectura_actual!=null&&R.lectura_anterior!=null?Math.round((R.lectura_actual-R.lectura_anterior)*100)/100:null);R.m3_facturados=R.m3;
+  const base=fe||null;if(base){R.anio=+base.slice(6,10);R.mes=+base.slice(3,5)}else if(R.fecha_fin){R.anio=+R.fecha_fin.slice(0,4);R.mes=+R.fecha_fin.slice(5,7)}
+  const imp=(re)=>{const l=L.find(l=>re.test(l));if(!l)return null;const m=l.match(re);return eurTras(l,m.index+m[0].length)};
+  if(aq){R.consumo_importe=imp(/CONSUMO DE AGUA/i);R.cuota_fija=imp(/CUOTA DE SERVICIO/i);
+    const av=imp(/ALCANTARILLADO VARIABLE/i)||0,af=imp(/CUOTA FIJA ALCANTARILLADO/i)||0;R.alcantarillado=Math.round((av+af)*100)/100||null;
+    R.otros=imp(/CUOTA FIJA INVERSIONES/i);R.iva=imp(/IMPORTE IVA/i)}
+  else{R.consumo_importe=imp(/^\s*Aducci[oó]n|^\s*Distribuci[oó]n|Consumo de agua/i);R.cuota_fija=imp(/Cuota (fija|de servicio)/i);R.alcantarillado=imp(/Alcantarillado/i);R.depuracion=imp(/Depuraci[oó]n/i);
+    R.iva=imp(/^\s*(I\.?V\.?A|\d+\s*%\s*IVA)/i)}
+  const tl=L.filter(l=>/TOTAL (FACTURA|A PAGAR|IMPORTE)/i.test(l)).map(l=>eurTras(l,l.search(/TOTAL/i)+5)).filter(v=>v!=null);R.total=tl.length?Math.max(...tl):null;
+  R.calc=Math.round(((R.consumo_importe||0)+(R.cuota_fija||0)+(R.alcantarillado||0)+(R.depuracion||0)+(R.otros||0)+(R.iva||0))*100)/100;
+  R.ok=R.total!=null&&Math.abs(R.calc-R.total)<0.03;
+  const dias=R.fecha_inicio&&R.fecha_fin?Math.round((new Date(R.fecha_fin)-new Date(R.fecha_inicio))/864e5):null;
+  R.notas='Factura '+(R.compania==='FCC Aqualia'?'Aqualia ':'')+(R.num_factura||'')+(dias?' ('+dias+' días)':'');
+  return R}
+
+async function subirAgua(files,F){
+  for(const f of files){let L,R;try{L=await pdfLineas(f)}catch(e){toast('⚠️ '+f.name+': '+(e.message||e));continue}
+    R=leeAgua(L,f.name);if(!R.compania){toast('⚠️ '+f.name+': no parece una factura de Aqualia ni del Canal');continue}
+    const ex=R.num_factura?(await q(sb.from('agua_facturas').select('id').eq('num_factura',R.num_factura)))[0]:null;
+    await esperaForm({title:(R.ok?'✅ Cuadra':'⚠️ Revisa los datos (no cuadra con el total)')+' · Agua '+R.casa+(ex?' · reemplaza la existente':''),fields:F,values:R,
+      onSave:async o=>{const rec={...o,revisada:true,origen:'PDF '+(R.num_factura||f.name),m3_facturados:o.m3_facturados??R.m3_facturados};
+        if(ex)await q(sb.from('agua_facturas').update(rec).eq('id',ex.id));else await q(sb.from('agua_facturas').insert(rec))}})}
+  agua()}
+window.leeNominaPdf=leeNominaPdf;window.leeLuz=leeLuz;window.leeRemica=leeRemica;window.leeAgua=leeAgua;window.pdfLineas=pdfLineas;window.nomFila=nomFila;
 
 
 async function luz(){
@@ -647,8 +682,9 @@ async function agua(){
     <div class="card kpi"><small>Consumo</small><div class="fig-n">${m3?n2(m3,0)+' m³':'—'}</div><small>${pm3!=null?'sale a '+eur(pm3)+' por m³ (todo incluido)':'faltan lecturas'}</small></div>
     <div class="card kpi"><small>Media por año</small><div class="fig-n">${eur(media)}</div><small>${yrs.length} años completos · ${eur(media/12)} al mes</small></div></div>
    <div class="card"><div class="tools" style="margin:0 0 6px"><h3 style="margin:0">${y==='todos'?(vm==='m'?'m³ por año':'Gasto por año'):(vm==='m'?'m³ por recibo':'Recibos de '+y)}</h3><div class="seg sm">${[['e','€'],['m','m³']].map(([k,t])=>`<button class="${vm===k?'on i':''}" data-v="${k}">${t}</button>`).join('')}</div></div><div class="fig" id="figA"></div></div>
-   <div class="tools"><span class="muted">Toca un recibo para ver el detalle</span>${addBtn('+ Añadir factura','Nueva factura de agua · '+c,'agua_facturas',F,agua,{casa:c,anio:new Date().getFullYear(),compania:c==='Rivas'?'Canal de Isabel II':null})}</div>
+   <div class="tools"><span class="muted">Toca un recibo para ver el detalle</span>${pdfBtn('agPdf','Subir factura (PDF)')+addBtn('+ A mano','Nueva factura de agua · '+c,'agua_facturas',F,agua,{casa:c,anio:new Date().getFullYear(),compania:c==='Rivas'?'Canal de Isabel II':null})}</div>
    <div id="agl">${sel.map(card).join('')||'<p class="muted">No hay recibos.</p>'}</div>`;
+  {const ip=$('#agPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirAgua(fs,F)}}
   const vsrc=vm==='m'?byM:byY;
   if(y==='todos') bars($('#figA'),Object.keys(vsrc).sort().map(k=>({l:"'"+String(k).slice(2),v:vsrc[k]})),{color:vm==='m'?'#0f7fb3':'#22a2d6',fmt:vm==='m'?(v=>n2(v,0)+' m³'):eur});
   else bars($('#figA'),sel.slice().reverse().map(r=>({l:r.mes?MES[r.mes-1]:'',v:vm==='m'?(+r.m3||0):(+r.total||0)})),{color:vm==='m'?'#0f7fb3':'#22a2d6',fmt:vm==='m'?(v=>n2(v,0)+' m³'):eur});

@@ -1256,15 +1256,15 @@ async function familia(){
     const ml=v=>String(v).replace('.',',')+' ml';
     const pr=kg>=3?PAR.find(r=>kg<=r[0]):null;const ib=kg>=5?[...IBU].reverse().find(r=>r[0]<=kg):null;
     const fila=(nom,conc,ped,lab,cada,extra)=>`<div class="dos-r"><div class="dos-n">${nom} <small>solución oral ${conc}</small></div>
-      <div class="dos-a">Dosis actual: <b>${ped?esc(ped):lab?lab.split(' a ')[0]:'—'}</b> por toma · ${cada}${ped?' <span class="dos-t">pediatra</span>':''}</div>
-      <div class="muted">${lab?`Prospecto con ${kgT} kg: ${lab}`:'Fuera de la tabla del prospecto'}${extra}</div></div>`;
+      <div class="dos-a">Dosis actual: <b>${ped?esc(ped):lab||'—'}</b> por toma · ${cada} <span class="dos-t">${ped?'pediatra':'prospecto oficial'}</span></div>
+      <div class="muted">${ped?(lab?`Prospecto con ${kgT} kg: ${lab}`:'Fuera de la tabla del prospecto'):lab?'':'Fuera de la tabla del prospecto'}${ped||!lab?extra:extra.replace(/^ · (.)/,(m,c)=>c.toUpperCase())}</div></div>`;
     const pk=+p.dosis_peso_kg||null,vale=!pk||Math.abs(pk-kg)<0.05;
     const ped=v=>v&&vale?v:'';
     dosisH=`<div class="dos" id="bDos" role="button"><div class="dos-h">💊 Fiebre o dolor · peso ${kgT} kg <span class="muted">(${fdate(lp.fecha)})</span></div>
       ${fila('Paracetamol','100 mg/ml',ped(p.dosis_paracetamol),pr?ml(pr[1]):'','cada 6 h',edadM<36?' · menor de 3 años: solo si lo indica el médico':'')}
       ${fila('Ibuprofeno','40 mg/ml',ped(p.dosis_ibuprofeno),ib?ml(ib[1])+' a '+ml(ib[2]):'','cada 8 h',ib?` · máx. ${ml(ib[3])} al día`+(edadM<24?' · menor de 2 años: solo con receta':''):'')}
       ${pk&&!vale&&(p.dosis_paracetamol||p.dosis_ibuprofeno)?`<p class="dos-w">⚠️ La pauta de la pediatra (${[p.dosis_paracetamol&&'paracetamol '+esc(p.dosis_paracetamol),p.dosis_ibuprofeno&&'ibuprofeno '+esc(p.dosis_ibuprofeno)].filter(Boolean).join(', ')}) era con ${String(pk).replace('.',',')} kg. Ahora pesa ${kgT} kg: se muestra la del prospecto hasta que la actualicéis.</p>`:''}
-      <p class="muted dos-p">Toca aquí para editar la dosis de la pediatra. Prospecto oficial (CIMA-AEMPS). Manda lo que diga la pediatra. Mide con la jeringa del envase y pésalo de vez en cuando.</p></div>`}
+      <p class="muted dos-p">Toca aquí si la pediatra os da otra dosis. Prospecto oficial (CIMA-AEMPS). Manda lo que diga la pediatra. Mide con la jeringa del envase y pésalo de vez en cuando.</p></div>`}
   $('#hSub').textContent='Libro de salud';
   const SECS=[['cre','📏','Crecimiento'],['med','🩺','Médico'],['mdc','💊','Medicación'],...(nino?[['vac','💉','Vacunas'],['hit','⭐','Hitos'],['col','🎒','Colegio']]:[])];
   const tiposV=[...new Set(vi.map(v=>v.tipo||'Otro'))];const vt=tiposV.includes(st.vtipo)?st.vtipo:'';

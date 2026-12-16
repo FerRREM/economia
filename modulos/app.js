@@ -1208,6 +1208,7 @@ const VACAL=[['2 meses',2,['Hexavalente (difteria, tétanos, tos ferina, Hib, po
 const HITOS={'Desarrollo':['Sonríe cuando le hablan','Sigue objetos con la mirada','Sostiene la cabeza','Coge el sonajero y otros objetos','Se sienta sin ayuda','Gatea','Se mantiene de pie sin ayuda','Camina sin ayuda','Primeras palabras con sentido','Frases de tres o más palabras','Sube escaleras','Duerme solo','Control de orina de día','Control de la caca','Control de orina de noche','Empezó la guardería','Empezó el colegio'],
   'Alimentación':['Lactancia materna exclusiva hasta','Lactancia materna hasta','Empezó leche de fórmula','Fruta','Verdura','Cereales','Carne','Pescado','Huevo','Legumbres','Leche de vaca','Alimentos troceados','Come solo'],
   'Dientes':['Primer diente','Primera revisión del dentista','Empieza la dentición definitiva']};
+const haceTxt=(a,b,bare)=>{const d=Math.round((new Date(b)-new Date(a))/864e5);const t=d<1?'el mismo día':d<14?d+' día'+(d>1?'s':''):d<60?Math.round(d/7)+' semanas':d<730?Math.round(d/30.44)+' meses':(d/365.25).toFixed(1).replace('.',',').replace(/,0$/,'')+' años';return bare||d<1?t:'hace '+t};
 const TIPOS_V=['Pediatra','Médico de familia','Enfermería','Revisión niño sano','Urgencias','Especialista','Dentista','Ginecología / embarazo','Análisis / pruebas','Hospital','Otro'];
 const TCOL={'Urgencias':'#f05a5a','Hospital':'#f05a5a','Especialista':'#7b61ff','Dentista':'#22a2d6','Revisión niño sano':'#2bb673','Ginecología / embarazo':'#ff6b9a','Análisis / pruebas':'#f0a030'};
 
@@ -1266,6 +1267,7 @@ async function familia(){
       <p class="muted dos-p">Toca aquí para editar la dosis de la pediatra. Prospecto oficial (CIMA-AEMPS). Manda lo que diga la pediatra. Mide con la jeringa del envase y pésalo de vez en cuando.</p></div>`}
   $('#hSub').textContent='Libro de salud';
   const SECS=[['cre','📏','Crecimiento'],['med','🩺','Médico'],['mdc','💊','Medicación'],...(nino?[['vac','💉','Vacunas'],['hit','⭐','Hitos'],['col','🎒','Colegio']]:[])];
+  const tiposV=[...new Set(vi.map(v=>v.tipo||'Otro'))];const vt=tiposV.includes(st.vtipo)?st.vtipo:'';
   let body='';
   if(sec==='cre'){
     const cur=st.find||'peso';
@@ -1285,9 +1287,18 @@ async function familia(){
   if(sec==='med'){
     body=`${prox.length?`<div class="card" style="border-left:5px solid var(--acc)"><h3>📅 Próximas citas</h3>${prox.map(v=>`<div class="it" style="display:flex;justify-content:space-between;padding:6px 0"><span>${esc(v.tipo||'')} ${v.profesional?'· '+esc(v.profesional):''}</span><b>${fdate(v.proxima_cita)}</b></div>`).join('')}</div>`:''}
     <div class="card"><div class="tools"><h3>Consultas y visitas (${vi.length})</h3><button class="btn pri sm" id="bVi">+ Añadir visita</button></div>
-    ${vi.map((v,i)=>`<div class="vis" data-vi="${i}" style="--c:${TCOL[v.tipo]||col}"><div class="vh"><b>${fdate(v.fecha)}</b><span class="chip">${esc(v.tipo||'')}</span>${nino&&nac&&v.fecha?`<span class="muted">${edadTxt(nac,v.fecha)}</span>`:''}</div>
-      ${v.motivo?`<div><b>${esc(v.motivo)}</b>${v.profesional?` <span class="muted">· ${esc(v.profesional)}</span>`:''}</div>`:''}
-      ${v.diagnostico?`<div><span class="muted">Diagnóstico:</span> ${esc(v.diagnostico)}</div>`:''}${v.tratamiento?`<div><span class="muted">Tratamiento:</span> ${esc(v.tratamiento)}</div>`:''}${v.notas?`<div class="muted">${esc(v.notas)}</div>`:''}</div>`).join('')||'<p class="muted">Aún no hay visitas. Apunta aquí cada vez que vayáis al médico: motivo, qué os dijeron y qué mandaron.</p>'}</div>`;
+      ${vi.length?`<div class="tabs vtf">${['',...tiposV].map(t=>`<button class="btn sm ${t===vt?'on':''}" data-vt="${esc(t)}">${t?esc(t)+' '+vi.filter(v=>(v.tipo||'Otro')===t).length:'Todas '+vi.length}</button>`).join('')}</div>`:''}
+    ${vi.length?'':'<p class="muted">Aún no hay visitas. Apunta aquí cada vez que vayáis al médico: motivo, qué os dijeron y qué mandaron. Luego puedes adjuntar el informe.</p>'}</div>
+    ${tiposV.filter(t=>!vt||vt===t).map(t=>{const L=vi.filter(v=>(v.tipo||'Otro')===t),c=TCOL[t]||col;
+      return `<div class="card vgr" style="--c:${c}"><div class="vgr-h"><b>${esc(t)}</b><span class="muted">${L.length} visita${L.length>1?'s':''} · última ${fdate(L[0].fecha)}${L[0].fecha?' ('+haceTxt(L[0].fecha,T)+')':''}</span></div>
+        <div class="tl">${L.map((v,j)=>{const ant=L[j+1];const inf=Array.isArray(v.informes)?v.informes:[];
+          return `<div class="tl-i"><span class="tl-d"></span><div class="vis" data-vi="${vi.indexOf(v)}" style="--c:${c}"><div class="vh"><b>${fdate(v.fecha)}</b>${nino&&nac&&v.fecha?`<span class="muted">${edadTxt(nac,v.fecha)}</span>`:''}${j===0?'<span class="chip">Última</span>':''}</div>
+            ${v.motivo?`<div><b>${esc(v.motivo)}</b>${v.profesional?` <span class="muted">· ${esc(v.profesional)}</span>`:''}</div>`:v.profesional?`<div class="muted">${esc(v.profesional)}</div>`:''}
+            ${v.diagnostico?`<div><span class="muted">Diagnóstico:</span> ${esc(v.diagnostico)}</div>`:''}${v.tratamiento?`<div><span class="muted">Tratamiento:</span> ${esc(v.tratamiento)}</div>`:''}${v.notas?`<div class="muted">${esc(v.notas)}</div>`:''}
+            ${v.proxima_cita?`<div class="muted">📅 Próxima cita: ${fdate(v.proxima_cita)}</div>`:''}
+            <div class="vinf">${inf.map((f,k)=>`<button class="btn sm" data-inf="${v.id}|${k}">📎 ${esc(f.nombre||'Informe')}</button>`).join('')}<button class="btn sm" data-sub="${v.id}">📤 Subir informe</button></div></div>
+            ${ant&&v.fecha&&ant.fecha?`<div class="tl-gap">↓ ${ant.fecha===v.fecha?'el mismo día':haceTxt(ant.fecha,v.fecha,1)+' antes'}</div>`:''}</div>`}).join('')}</div></div>`}).join('')}
+    <input type="file" id="infFile" accept="application/pdf,image/*" hidden>`;
   }
   if(sec==='mdc'){
     const fila=m=>`<div class="it mdi" data-md="${m.id}"><span style="flex:1"><b>💊 ${esc(m.nombre)}</b>${m.dosis?` · ${esc(m.dosis)}`:''}<br><span class="muted">${esc(m.motivo||'')}${m.fecha_inicio?` · desde ${fdate(m.fecha_inicio)}`:''}${m.fecha_fin?` hasta ${fdate(m.fecha_fin)}`:''}${m.habitual?' · habitual':''}</span></span></div>`;
@@ -1359,7 +1370,19 @@ async function familia(){
   on('#bVi',()=>formAdd('Nueva visita de '+p.nombre,'hijos_medico',FV,{fecha:T,tipo:nino?'Pediatra':'Médico de familia'},reload,pid));
   on('#bMd',()=>formAdd('Nueva medicación de '+p.nombre,'salud_medicacion',FMd,{fecha_inicio:T},reload,pid));
   on('#bVa',()=>formAdd('Otra vacuna de '+p.nombre,'salud_vacunas',FVa,{fecha:T},reload,pid));
-  document.querySelectorAll('[data-vi]').forEach(e=>e.onclick=()=>formEdit('Editar visita','hijos_medico',FV,vi[+e.dataset.vi],reload));
+  document.querySelectorAll('[data-vi]').forEach(e=>e.onclick=ev=>{if(ev.target.closest('[data-inf],[data-sub]'))return;formEdit('Editar visita','hijos_medico',FV,vi[+e.dataset.vi],reload)});
+  document.querySelectorAll('[data-vt]').forEach(b=>b.onclick=()=>{st.vtipo=b.dataset.vt;save();familia()});
+  document.querySelectorAll('[data-inf]').forEach(b=>b.onclick=async()=>{const [id,k]=b.dataset.inf.split('|');const v=vi.find(x=>x.id==id);const f=v.informes[+k];
+    const w=window.open('','_blank');const {data,error}=await sb.storage.from('informes').createSignedUrl(f.path,600);if(error){w&&w.close();return alert('No se pudo abrir: '+error.message)}if(w)w.location=data.signedUrl;else location.href=data.signedUrl});
+  const fIn=$('#infFile');let subV=null;
+  document.querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>{subV=vi.find(x=>x.id==b.dataset.sub);fIn.value='';fIn.click()});
+  if(fIn)fIn.onchange=async()=>{const f=fIn.files[0];if(!f||!subV)return;if(f.size>20*1048576)return alert('El archivo pasa de 20 MB.');
+    const safe=f.name.normalize('NFD').replace(/[^\w.\-]+/g,'_').slice(-80);const path=`${p.id}/${subV.id}/${Date.now()}_${safe}`;
+    $('#view').insertAdjacentHTML('afterbegin','<p class="muted" id="infUp">Subiendo informe…</p>');
+    const {error}=await sb.storage.from('informes').upload(path,f,{contentType:f.type||'application/octet-stream'});
+    if(error){$('#infUp')?.remove();return alert('No se pudo subir: '+error.message)}
+    const inf=[...(Array.isArray(subV.informes)?subV.informes:[]),{path,nombre:f.name.replace(/\.[^.]+$/,'').slice(0,40),fecha:hoy()}];
+    await q(sb.from('hijos_medico').update({informes:inf}).eq('id',subV.id));familia()};
   document.querySelectorAll('[data-md]').forEach(e=>e.onclick=()=>formEdit('Editar medicación','salud_medicacion',FMd,md.find(m=>m.id==e.dataset.md),reload));
   document.querySelectorAll('[data-vk]').forEach(e=>e.onclick=()=>{const k=e.dataset.vk;const h=va.find(v=>v.calendario===k);
     if(h)formEdit('Editar vacuna','salud_vacunas',FVa,h,reload);else{const s=slots.find(s=>s.key===k);formAdd('Vacuna de '+p.nombre,'salud_vacunas',FVa,{vacuna:s.v,calendario:k,fecha:nac?new Date(new Date(nac).getTime()+s.m*30.4375*864e5).toISOString().slice(0,10):T},reload,pid)}});

@@ -303,3 +303,10 @@ header.top #bOut{padding:3px 10px;font-size:12px;min-height:0;line-height:1.3;bo
 .dg-tot{display:flex;justify-content:space-between;padding:8px 0 0;font-weight:700}
 
 .phc{padding:12px 14px}.phc h2{margin:0;font-size:20px}.phc .pav{width:44px;height:44px;font-size:24px}.phc-al{margin-top:4px;font-weight:700}
+
+.vtf{flex-wrap:wrap;margin-top:8px}
+.vgr-h{display:flex;flex-direction:column;margin-bottom:8px;padding-left:10px;border-left:4px solid var(--c)}
+.tl{position:relative;padding-left:18px}.tl:before{content:'';position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:var(--line)}
+.tl-i{position:relative}.tl-d{position:absolute;left:-18px;top:14px;width:12px;height:12px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px var(--card)}
+.tl-gap{font-size:12px;color:var(--soft);margin:2px 0 8px 4px}
+.vinf{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}

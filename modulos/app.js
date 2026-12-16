@@ -449,7 +449,101 @@ async function subirNominas(files){
       else await q(sb.from('nominas').update({...nomSuma(ex,fila),revisada:true,notas:(ex.notas||'')+' + complementaria '+eur(liq)}).eq('id',ex.id));
       toast('Nómina guardada')}catch(e){toast('⚠️ '+(e.message||e))}}
   nominas()}
-window.leeNominaPdf=leeNominaPdf;window.nomFila=nomFila;
+/* ---------- facturas de luz y aerotermia en PDF ---------- */
+async function pdfLineas(file){const lib=await cargaPdfJs();const doc=await lib.getDocument({data:await file.arrayBuffer()}).promise;const out=[];
+  for(let p=1;p<=doc.numPages;p++){const pg=await doc.getPage(p);const tc=await pg.getTextContent();
+    const its=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({s:i.str.trim(),x:i.transform[4],y:Math.round(i.transform[5])}));
+    const L=[];its.sort((a,b)=>b.y-a.y||a.x-b.x).forEach(i=>{const l=L.find(l=>Math.abs(l.y-i.y)<=2);if(l)l.it.push(i);else L.push({y:i.y,it:[i]})});
+    L.forEach(l=>{l.it.sort((a,b)=>a.x-b.x);out.push(l.it.map(i=>i.s).join(' ').replace(/\s+/g,' '))})}
+  return out}
+const fNum=s=>s==null?null:parseFloat(String(s).replace(/\s/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'));
+const fFecha=s=>{const m=String(s).match(/(\d{2})[\/.-](\d{2})[\/.-](\d{2,4})/);if(!m)return null;const y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${m[2]}-${m[1]}`};
+const IMP=/-?\d{1,3}(?:\.\d{3})*,\d{2}(?!\d)/g;
+const ultImp=l=>{const m=l.match(IMP);return m?fNum(m[m.length-1]):null};
+const EUR=/(-?\d{1,3}(?:\.\d{3})*,\d{2})(?!\d)\s*(?:€|Eur|EUR)(?!\s*\/)/g;
+function eurTras(l,i=0){EUR.lastIndex=0;let m,r=null;while((m=EUR.exec(l))){if(m.index<i)continue;const pre=l.slice(Math.max(0,m.index-7),m.index);if(/s\/\s*$|sobre\s*$|\(\s*$|base\s*$/i.test(pre))continue;r=fNum(m[1]);break}
+  if(r==null){const P=/(-?\d{1,3}(?:\.\d{3})*,\d{2})(?![\d%])/g;P.lastIndex=0;let q;const c=[];while((q=P.exec(l))){if(q.index<i)continue;const pre=l.slice(Math.max(0,q.index-7),q.index);if(/s\/\s*$|sobre\s*$|\(\s*$|x\s*$/i.test(pre))continue;if(/^\s*%/.test(l.slice(q.index+q[0].length)))continue;c.push(fNum(q[1]))}if(c.length)r=c[c.length-1]}
+  return r}
+function leeLuz(L,nombre){
+  const T=L.join('\n'),U=T.toUpperCase();const R={};
+  const comps=[['IMAGINA','Imagina Energia'],['HANWHA','Imagina Energia'],['VISALIA','Visalia'],['ENDESA','Endesa'],['IBERDROLA','Iberdrola'],['TOTALENERGIES','Total Energi'],['TOTAL ENERGIES','Total Energi'],['OCTOPUS','Octopus Flexi'],['NUFRI','Nufri'],['HOLALUZ','Holaluz'],['NATURGY','Naturgy'],['REPSOL','Repsol']];
+  R.compania=(comps.find(([k])=>U.includes(k))||[])[1]||null;
+  R.casa=/ECHANOVE|RIVAS/.test(U)?'Rivas':/QUINTANAR/.test(U)?'Quintanar':null;
+  const T1=T.replace(/\n/g,' ');
+  let per=T1.match(/(?:\bDel?|desde|per[ií]odo[^0-9]{0,40})\s*(\d{2}[\/.-]\d{2}[\/.-]\d{2,4})\s*(?:al|a|-|hasta)\s*(\d{2}[\/.-]\d{2}[\/.-]\d{2,4})/i)||T1.match(/(\d{2}\/\d{2}\/\d{4})\s*(?:al|a|-)\s*(\d{2}\/\d{2}\/\d{4})/);
+  if(per){R.fecha_inicio=fFecha(per[1]);R.fecha_fin=fFecha(per[2])}
+  if(R.fecha_inicio&&R.fecha_fin){R.dias=Math.round((new Date(R.fecha_fin)-new Date(R.fecha_inicio))/864e5);R.anio=+R.fecha_fin.slice(0,4);
+    const dm=f=>f.slice(8,10)+'-'+f.slice(5,7);R.periodo=dm(R.fecha_inicio)+' al '+dm(R.fecha_fin)}
+  let tp=0,te=0,kw={},pk={},npot=0,nen=0;
+  for(const l of L){
+    let m=l.match(/([\d.]+,\d+)\s*kW\s*[x*×]\s*(\d+,\d{3,})\s*(?:€|Eur)\s*\/\s*kW(?!h)/i);
+    if(m){const pi=l.match(/\bP\s?([12])\b/);const p=pi?+pi[1]:/valle/i.test(l)?2:(++npot>1?2:1);R.potencia_kw=fNum(m[1]);R['precio_pot_p'+p]=fNum(m[2]);const a=eurTras(l,m.index+m[0].length);if(a!=null)tp+=a;continue}
+    m=l.match(/([\d.]+(?:,\d+)?)\s*kWh\s*[x*×]\s*(\d+,\d{3,})\s*(?:€|Eur)?\s*\/?\s*kWh/i);
+    if(m){const pi=l.match(/\bP\s?([1-3])\b/)||l.match(/\b(punta|llano|valle)\b/i);let p=pi?(isNaN(+pi[1])?({punta:1,llano:2,valle:3})[pi[1].toLowerCase()]:+pi[1]):1;
+      kw[p]=(kw[p]||0)+fNum(m[1]);pk[p]=fNum(m[2]);const a=eurTras(l,m.index+m[0].length);if(a!=null)te+=a;continue}
+    const k=(re)=>{const mm=l.match(re);return mm?eurTras(l,mm.index+mm[0].length):null};
+    let v;
+    if(R.bono_social==null&&(v=k(/bono social/i))!=null){R.bono_social=v;continue}
+    if((v=k(/impuesto (sobre la )?electric|impuesto el[ée]ctrico|IEE\b/i))!=null){R.impuesto_electrico=v;continue}
+    if(R.alquiler==null&&(v=k(/alquiler/i))!=null){R.alquiler=v;continue}
+    if((v=k(/descuento|bonificaci/i))!=null){R.descuento=Math.round(((R.descuento||0)+Math.abs(v))*100)/100;continue}
+    if(/^\s*(I\.?V\.?A|\d+\s*%\s*(de\s*)?IVA)/i.test(l)&&(v=k(/I\.?V\.?A/i))!=null){R.iva=v;continue}
+    if(/^\s*TOTAL\b/i.test(l)&&!/POTENCIA|ENERG|BASE|CONSUMO/i.test(l)&&(v=k(/TOTAL/i))!=null){if(R.total==null||v>R.total)R.total=v}
+  }
+  R.termino_potencia=Math.round(tp*100)/100||null;R.termino_energia=Math.round(te*100)/100||null;
+  [1,2,3].forEach(p=>{if(kw[p]!=null){R['kwh_p'+p]=Math.round(kw[p]*1000)/1000;R['precio_p'+p]=pk[p]}});
+  const base=(R.termino_potencia||0)+(R.termino_energia||0)+(R.bono_social||0)+(R.alquiler||0)+(R.impuesto_electrico||0)-(R.descuento||0);
+  R.calc=Math.round((base+(R.iva||0))*100)/100;R.ok=R.total!=null&&Math.abs(R.calc-R.total)<0.06;
+  const nf=T.match(/\b(FEN\d{10,}|DM\d{8,}|P\d{2}CON\d+)\b/)||T.match(/(?:N[ºo°]\s*(?:de\s*)?factura|N[úu]mero de factura)\s*:?\s*([A-Z]{0,4}\d[\w-]{5,})/i);
+  R.num=nf?nf[1]:(nombre||'').replace(/\.pdf$/i,'');
+  return R}
+function leeRemica(L,nombre){
+  const T=L.join('\n');const R={emisor:'Remica',tipo:'factura'};
+  const nf=T.match(/N[ºo°] de Factura:?\s*(\d{6,})/i);R.num_factura=nf?nf[1]:null;
+  const ff=T.match(/Factura:?\s*\d{6,}[^\n]*?(\d{2}\/\d{2}\/\d{4})/)||T.match(/Fecha Factura:?[^\n]*\n?[^\n]*?(\d{2}\/\d{2}\/\d{4})/);R.fecha_factura=ff?fFecha(ff[1]):null;
+  if(!R.num_factura){const m=(nombre||'').match(/_(\d{8,10})\.pdf/i);if(m)R.num_factura=String(+m[1])}
+  if(R.fecha_factura){R.anio=+R.fecha_factura.slice(0,4);R.mes=+R.fecha_factura.slice(5,7)}
+  const fj=T.match(/T[ÉE]RMINO FIJO\s*([\d.,]+)/i)||T.match(/T[ée]rmino fijo[^\n]*?([\d.,]+)\s*€/i);R.termino_fijo=fj?fNum(fj[1]):null;
+  const sec=(re)=>{const i=L.findIndex(l=>re.test(l));if(i<0)return null;let a=null,b=null;
+    for(let k=i+1;k<Math.min(L.length,i+8);k++){const l=L[k];const d=l.match(/(\d{2}\/\d{2}\/\d{4})\s+([\d.]+(?:,\d+)?)/);if(!d)continue;
+      if(!a){a={f:fFecha(d[1]),lec:fNum(d[2])}}else{const r=l.slice(d.index+d[0].length).match(/([\d.]+,\d+)\s+([\d.]+,\d+)\s*€?\s+([\d.]+,\d{2})/);b={f:fFecha(d[1]),lec:fNum(d[2]),cons:r?fNum(r[1]):null,precio:r?fNum(r[2]):null,imp:r?fNum(r[3]):null};break}}
+    return a&&b?{a,b}:null};
+  const acs=sec(/Agua Caliente/i),cal=sec(/^\s*Calefacci[oó]n\s*$/i),fr=sec(/^\s*Climatizaci[oó]n\s*$/i);
+  if(acs){R.fecha_inicio=acs.a.f;R.fecha_fin=acs.b.f;R.acs_lectura_anterior=acs.a.lec;R.acs_lectura_actual=acs.b.lec;R.acs_m3=acs.b.cons;R.acs_importe=acs.b.imp;R._pm3=acs.b.precio}
+  if(cal){R.calefaccion_kwh=cal.b.cons;R.calefaccion_lectura_actual=cal.b.lec;R.calefaccion_importe=cal.b.imp;R._pkwh=cal.b.precio;R.fecha_inicio=R.fecha_inicio||cal.a.f;R.fecha_fin=R.fecha_fin||cal.b.f}
+  if(fr){R.frio_kwh=fr.b.cons;R.frio_lectura_actual=fr.b.lec;R.frio_importe=fr.b.imp;R._pkwh=R._pkwh||fr.b.precio}
+  const iva=T.match(/(\d+)\s*%\s*de IVA\s*([\d.,]+)/i)||T.match(/IVA\s*\d+\s*%\s*([\d.,]+)/i);R.iva=iva?fNum(iva[iva.length-1]):null;
+  const tot=T.match(/TOTAL FACTURA\s*([\d.,]+)/i)||T.match(/Total a pagar\s*([\d.,]+)/i);R.total=tot?fNum(tot[1]):null;
+  R.calc=Math.round(((R.termino_fijo||0)+(R.acs_importe||0)+(R.calefaccion_importe||0)+(R.frio_importe||0)+(R.iva||0))*100)/100;
+  R.ok=R.total!=null&&Math.abs(R.calc-R.total)<0.03;
+  const p=[];if(R._pm3)p.push(String(R._pm3).replace('.',',')+' €/m³');if(R._pkwh)p.push(String(R._pkwh).replace('.',',')+' €/kWh');
+  R.notas='Remica'+(p.length?'. Precios: '+p.join(' y ')+', sin IVA':'');delete R._pm3;delete R._pkwh;
+  return R}
+
+function esperaForm(cfg){return new Promise(res=>{let hecho=false;const fin=()=>{if(!hecho){hecho=true;res()}};
+  openForm({...cfg,onSave:async o=>{await cfg.onSave(o);fin()}});$('#dlg').addEventListener('close',fin,{once:true})})}
+const pdfBtn=(id,txt)=>`<label class="btn pri" style="cursor:pointer">📄 ${txt}<input type="file" id="${id}" accept="application/pdf" multiple hidden></label>`;
+async function subirLuz(files,F){
+  for(const f of files){let L,R;try{L=await pdfLineas(f)}catch(e){toast('⚠️ '+f.name+': '+(e.message||e));continue}
+    if(/REMICA|EFICASA/i.test(L.join(' '))){toast('⚠️ '+f.name+' es de aerotermia: súbela en A/C y Calefacción');continue}
+    R=leeLuz(L,f.name);R.casa=R.casa||st.lc||'Rivas';
+    const ex=R.fecha_fin?(await q(sb.from('facturas_luz').select('id').eq('casa',R.casa).eq('fecha_fin',R.fecha_fin)))[0]:null;
+    const vals={...R,notas:'Factura '+R.num};
+    await esperaForm({title:(R.ok?'✅ Cuadra':'⚠️ Revisa los datos (no cuadra con el total)')+' · Luz '+R.casa+(ex?' · reemplaza la existente':''),fields:F,values:vals,
+      onSave:async o=>{const rec={...o,revisada:true,origen:'PDF '+R.num,es_simulacion:false};
+        if(ex)await q(sb.from('facturas_luz').update(rec).eq('id',ex.id));else await q(sb.from('facturas_luz').insert(rec))}})}
+  luz()}
+async function subirClima(files,FA){
+  for(const f of files){let L,R;try{L=await pdfLineas(f)}catch(e){toast('⚠️ '+f.name+': '+(e.message||e));continue}
+    if(!/REMICA/i.test(L.join(' '))){toast('⚠️ '+f.name+': de momento solo sé leer las facturas de Remica');continue}
+    R=leeRemica(L,f.name);R.casa='Rivas';
+    const ex=R.num_factura?(await q(sb.from('agua_caliente').select('id').eq('num_factura',R.num_factura)))[0]:null;
+    const extra={calefaccion_lectura_actual:R.calefaccion_lectura_actual,frio_lectura_actual:R.frio_lectura_actual};
+    await esperaForm({title:(R.ok?'✅ Cuadra':'⚠️ Revisa los datos (no cuadra con el total)')+' · Remica '+(R.mes?MES[R.mes-1]+' '+R.anio:'')+(ex?' · reemplaza la existente':''),fields:FA,values:R,
+      onSave:async o=>{const rec={...o,...extra,origen:'PDF '+f.name.replace(/\.pdf$/i,'')};
+        if(ex)await q(sb.from('agua_caliente').update(rec).eq('id',ex.id));else await q(sb.from('agua_caliente').insert(rec))}})}
+  clima()}
+window.leeNominaPdf=leeNominaPdf;window.leeLuz=leeLuz;window.leeRemica=leeRemica;window.pdfLineas=pdfLineas;window.nomFila=nomFila;
 
 
 async function luz(){
@@ -507,8 +601,9 @@ async function luz(){
      ${c==='Rivas'&&(evK||evA)?`<div class="card kpi"><small>🚗 Coche eléctrico (carga en valle)</small><div class="fig-n">${eur(evC||evA)}</div><small>${evK?n2(evK,0)+' kWh · calculado con el precio valle':''}${evA?' · tu aproximado: '+eur(evA):''}${tot&&evC?' · '+n2(evC/tot*100,0)+' % de la luz':''}</small></div>`:''}
    </div>
    <div class="card"><h3>${y==='todos'?'Gasto por año':'Facturas de '+y}</h3><div class="fig" id="figL"></div></div>
-   <div class="tools"><span class="muted">Toca una factura para ver todos los datos</span>${addBtn('+ Añadir factura','Nueva factura de luz · '+c,'facturas_luz',F,luz,{casa:c,anio:new Date().getFullYear(),potencia_kw:3.45})}</div>
+   <div class="tools"><span class="muted">Toca una factura para ver todos los datos</span>${pdfBtn('lzPdf','Subir factura (PDF)')+addBtn('+ A mano','Nueva factura de luz · '+c,'facturas_luz',F,luz,{casa:c,anio:new Date().getFullYear(),potencia_kw:3.45})}</div>
    <div id="lzl">${sel.map(card).join('')||'<p class="muted">No hay facturas.</p>'}</div>`;
+  {const ip=$('#lzPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirLuz(fs,F)}}
   if(y==='todos') bars($('#figL'),Object.keys(byY).sort().map(k=>({l:"'"+String(k).slice(2),v:byY[k].t})));
   else bars($('#figL'),sf.slice().reverse().map(r=>({l:(r.periodo||'').slice(0,5),v:+r.total||0})));
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{st.lc=b.dataset.c;save();luz()});
@@ -651,14 +746,14 @@ async function clima(){
   const F=[{k:'anio',label:'Año',type:'number'},{k:'mes',label:'Mes (1-12)',type:'number'},{k:'concepto',label:'Concepto',type:'select',opts:['Aerotermia','Agua caliente','Término fijo','AC','Mantenimiento','Otro'].map(v=>({v,t:v}))},
    {k:'importe',label:'Importe €',type:'number'},{k:'consumo',label:'Consumo',type:'number'},{k:'unidad',label:'Unidad (kWh, m³…)'},{k:'lectura_anterior',label:'Lectura anterior',type:'number'},{k:'lectura_actual',label:'Lectura actual',type:'number'},
    {k:'fecha_inicio',label:'Desde',type:'date'},{k:'fecha_fin',label:'Hasta',type:'date'},{k:'emisor',label:'Emisor de la factura'},{k:'notas',label:'Notas',type:'area'}];
-  const seg=`<div class="tools"><div class="seg">${['Rivas','Quintanar'].map(k=>`<button class="${k===c?'on i':''}" data-cc="${k}">${k}</button>`).join('')}</div>${addBtn('+ Añadir factura','Nueva factura de agua caliente / climatización','agua_caliente',FA,clima,{casa:c,tipo:'factura',anio:new Date().getFullYear(),mes:new Date().getMonth()+1})}</div>`;
+  const seg=`<div class="tools"><div class="seg">${['Rivas','Quintanar'].map(k=>`<button class="${k===c?'on i':''}" data-cc="${k}">${k}</button>`).join('')}</div><span style="display:flex;gap:8px;flex-wrap:wrap">${pdfBtn('clPdf','Subir factura Remica (PDF)')}${addBtn('+ A mano','Nueva factura de agua caliente / climatización','agua_caliente',FA,clima,{casa:c,tipo:'factura',anio:new Date().getFullYear(),mes:new Date().getMonth()+1})}</span></div>`;
   const tablaFac=`${crudTable({table:'agua_caliente',title:'factura',rows:fac,fields:FA,reload:clima,cols:[{label:'Mes',f:r=>`${MES[(r.mes||1)-1]} ${r.anio}`+(r.tipo==='pago_unico'?' <span class="muted">(pago único)</span>':r.tipo==='recibo'?' <span class="muted">(recibo)</span>':'')},
      {label:'Agua cal.',n:1,f:r=>r.acs_importe!=null?eur(r.acs_importe)+(r.acs_m3!=null?` <span class="muted">${n2(r.acs_m3,1)} m³</span>`:''):''},{label:'Calef.',n:1,h:1,f:r=>r.calefaccion_importe?eur(r.calefaccion_importe):''},{label:'Frío',n:1,h:1,f:r=>r.frio_importe?eur(r.frio_importe):''},{label:'Fijo',n:1,h:1,f:r=>r.termino_fijo!=null?eur(r.termino_fijo):''},{label:'Total',n:1,f:r=>`<b>${eur(r.total)}</b>`}]})}`;
   const tablaPag=`${crudTable({table:'climatizacion',title:'registro',rows,fields:F,reload:clima,cols:[{label:'Mes de pago',f:r=>`${MES[(r.mes||1)-1]} ${r.anio}`},{label:'Concepto',k:'concepto'},{label:'Importe',n:1,f:r=>eur(r.importe)}]})}`;
   if(c!=='Rivas'){
     $('#hSub').textContent='Agua caliente y climatización · '+c;
     $('#view').innerHTML=`${seg}<div class="card"><h3>Facturas de ${esc(c)}</h3>${fac.length?tablaFac:'<p class="muted">Aún no hay facturas de esta vivienda.</p>'}</div>`;
-    document.querySelectorAll('[data-cc]').forEach(b=>b.onclick=()=>{st.cc=b.dataset.cc;save();clima()});return;
+    document.querySelectorAll('[data-cc]').forEach(b=>b.onclick=()=>{st.cc=b.dataset.cc;save();clima()});{const ip=$('#clPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirClima(fs,FA)}}return;
   }
   // ---- Rivas: un dato por mes de consumo ----
   const P={acs:['🚿','Agua caliente','#22a2d6'],cal:['🔥','Aerotermia: calefacción','#f05a5a'],frio:['❄️','Aerotermia: frío','#7b61ff'],fijo:['📌','Término fijo','#9aa5b1'],iva:['🧾','IVA','#f0a030']};
@@ -704,7 +799,7 @@ async function clima(){
    <details class="card"><summary><b>Facturas y recibos con detalle (${fac.length})</b></summary>${tablaFac}</details>
    <details class="card"><summary><b>Pagos apuntados en el banco (${rows.length})</b></summary><p class="muted">Del Excel y de Money Lover, por mes de pago. Desde mayo de 2026 el banco apunta todo el recibo como "Aerotermia".</p>${tablaPag}</details>`;
   bars($('#figCY'),anios.map(o=>({l:"'"+String(o.a).slice(2),v:o.v,c:o.a===y?'#7b61ff':'#7b61ff66'})));
-  document.querySelectorAll('[data-cc]').forEach(b=>b.onclick=()=>{st.cc=b.dataset.cc;save();clima()});
+  document.querySelectorAll('[data-cc]').forEach(b=>b.onclick=()=>{st.cc=b.dataset.cc;save();clima()});{const ip=$('#clPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirClima(fs,FA)}}
   document.querySelectorAll('[data-cy]').forEach(b=>b.onclick=()=>{st.cy=+b.dataset.cy;save();clima()});
 }
 

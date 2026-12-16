@@ -365,7 +365,7 @@ async function nominas(){
   const nOk=rows.filter(r=>r.revisada).length;const nEs=rows.filter(r=>!r.revisada&&(r.notas||'').startsWith('Estimación')).length;
   const ys=Object.keys(byY).sort().slice(-12);
   $('#hSub').textContent='Nóminas de '+p;
-  $('#view').innerHTML=`<div class="tools"><div class="seg"><button class="${p==='Fer'?'on i':''}" id="nF">Fer</button><button class="${p==='Marina'?'on i':''}" id="nM">Marina</button></div>${addBtn('+ Añadir nómina','Nueva nómina','nominas',F,nominas,{persona:p,anio:new Date().getFullYear(),mes:new Date().getMonth()+1})}</div>
+  $('#view').innerHTML=`<div class="tools"><div class="seg"><button class="${p==='Fer'?'on i':''}" id="nF">Fer</button><button class="${p==='Marina'?'on i':''}" id="nM">Marina</button></div><span style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn pri" style="cursor:pointer">📄 Subir nómina (PDF)<input type="file" id="nPdf" accept="application/pdf" multiple hidden></label>${addBtn('+ A mano','Nueva nómina','nominas',F,nominas,{persona:p,anio:new Date().getFullYear(),mes:new Date().getMonth()+1})}</span></div>
    <div class="card"><h3>Líquido cobrado por año</h3><div class="fig" id="figN"></div></div>
    <p class="muted" style="margin:4px 2px 10px"><span class="bOk">✓ PDF</span> contrastada con la nómina en PDF (${nOk}) · <span class="bOr">orientativa</span> dato del Excel sin comprobar (${rows.length-nOk-nEs}) · <span class="bEs">estimada</span> calculada sin nómina (${nEs})</p>
    <div class="card">${crudTable({table:'nominas',title:'nómina',rows,fields:F,reload:nominas,cols:[
@@ -373,7 +373,84 @@ async function nominas(){
      {label:'IRPF',n:1,f:r=>r.irpf_pct?n2(r.irpf_pct)+'%':''},{label:'Deducc.',n:1,h:1,f:r=>n2(r.deducciones)},{label:'Líquido',n:1,f:r=>`<b>${n2(r.liquido)}</b>`},{label:'Origen',f:r=>r.revisada?'<span class="bOk">✓ PDF</span>':(r.notas||'').startsWith('Estimación')?'<span class="bEs" title="'+esc(r.notas)+'">estimada</span>':'<span class="bOr">orientativa</span>'}]})}</div>`;
   bars($('#figN'),ys.map(k=>({l:"'"+k.slice(2),v:byY[k]})),{color:'var(--ok)'});
   $('#nF').onclick=()=>{st.np='Fer';save();nominas()};$('#nM').onclick=()=>{st.np='Marina';save();nominas()};
+  $('#nPdf').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length){toast('Leyendo '+fs.length+' PDF…');subirNominas(fs)}};
 }
+/* ---------- subir nómina en PDF (lectura automática) ---------- */
+let PDFJS=null;
+async function cargaPdfJs(){if(PDFJS)return PDFJS;await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';s.onload=ok;s.onerror=()=>ko(new Error('No se pudo cargar el lector de PDF (¿sin conexión?)'));document.head.appendChild(s)});
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';PDFJS=pdfjsLib;return PDFJS}
+const NOM_MESES=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+const NOM_N={'SUELDO':'sueldo','COMPLEMENTO DE DESTINO':'complemento_destino','COMPL.ESPECIFICO GENERAL DOCENTE':'complemento_especifico','ANTIGUEDAD':'antiguedad','ESPECIFICO FORMACION PERMANENTE':'formacion','PAGA EXTRAORDINARIA':'paga_extra','PAGA ADICIONAL COMPLEMENTO ESPECIF':'paga_adicional'};
+const NOM_NOM={'SUELDO':'Sueldo','COMPLEMENTO DE DESTINO':'C. destino','COMPL.ESPECIFICO GENERAL DOCENTE':'C. específico','ANTIGUEDAD':'Antigüedad','ESPECIFICO FORMACION PERMANENTE':'Formación','AJUSTE CON TESORERIA 2':'Ajuste Tesorería','COT. AJUS. TES. 2':'Ajuste Tesorería','TRANSPORTE DOCENTES':'Transporte','PR. TUTORIAS INF PRIM. ADUL Y E ESP':'Tutoría','PROD. BILINGÜISMO PRIMARIA 6 A 10 H':'Bilingüismo','AJUSTE SUBIDA RETRIBUTIVA':'Ajuste subida','LIQUID PAGA ADICIONAL':'Liq. paga adicional','LIQUIDACION PAGA EXTRA':'Liq. paga extra','LIQUIDACION PAGA EXTTRA ANTIGUEDAD':'Liq. paga extra antigüedad','PAGAS EXTRAS UNIFICADAS':'Pagas extras unificadas','PAGA EXTRAORDINARIA':'Paga extra','PAGA ADICIONAL COMPLEMENTO ESPECIF':'Paga adicional','COTIZACION S.S. REGIMEN GENERAL':'S.S.','COT. MECANISMO DE EQUIDAD':'MEI'};
+function nomNombre(n){if(NOM_NOM[n])return NOM_NOM[n];if(/^PR\. TUTORIAS/.test(n))return 'Tutoría';if(/BILING/.test(n))return 'Bilingüismo';return n.toLowerCase().replace(/(^|\s|\.)\S/g,s=>s.toUpperCase())}
+const nomNum=s=>parseFloat(s.replace(/\./g,'').replace(',','.'));
+async function leeNominaPdf(file){
+  const lib=await cargaPdfJs();const doc=await lib.getDocument({data:await file.arrayBuffer()}).promise;
+  let lineas=[],todo='';
+  for(let p=1;p<=doc.numPages;p++){const pg=await doc.getPage(p);const tc=await pg.getTextContent();
+    const its=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({s:i.str.trim(),x:i.transform[4],y:Math.round(i.transform[5]),e:i.transform[4]+i.width}));
+    const L=[];its.sort((a,b)=>b.y-a.y||a.x-b.x).forEach(i=>{const l=L.find(l=>Math.abs(l.y-i.y)<=2);if(l)l.it.push(i);else L.push({y:i.y,it:[i],p})});
+    L.forEach(l=>l.it.sort((a,b)=>a.x-b.x));lineas=lineas.concat(L);todo+=' '+L.map(l=>l.it.map(i=>i.s).join(' ')).join('\n')}
+  const mm=todo.match(new RegExp('('+NOM_MESES.join('|')+')\\s+de\\s+(\\d{4})','i'));
+  if(!mm)throw new Error('No encuentro el periodo de liquidación: ¿es una nómina de la Comunidad de Madrid?');
+  const persona=/DIAZ\s+MANZANO/i.test(todo)?'Marina':/RENESES/i.test(todo)?'Fer':null;
+  const R={persona,anio:+mm[2],mes:NOM_MESES.indexOf(mm[1].toUpperCase())+1,ab:{},otros:[],ded:[],muface:0,pasivos:0,irpf:0,pct:null,sumAb:0,sumDed:0,liq:null};
+  let dE=null,aE=null;const esNum=s=>/^-?[\d.]*\d,\d{2,4}$/.test(s);
+  for(const l of lineas){const t=l.it.map(i=>i.s).join(' ');
+    const hD=l.it.find(i=>/^DEDUCCIONES$/.test(i.s)),hA=l.it.find(i=>/^ABONOS$/.test(i.s));if(hD&&hA){dE=hD.e;aE=hA.e;continue}
+    if(/TOTAL\s+L[IÍ]QU[IÍ]DO/i.test(t)){const n=l.it.filter(i=>esNum(i.s));if(n.length)R.liq=(R.liq||0)+nomNum(n[n.length-1].s);continue}
+    if(/^SUMA\b/.test(l.it.find(i=>!esNum(i.s))?.s||'')||/\bSUMA\b/.test(t)&&l.it.filter(i=>esNum(i.s)).length>=2&&!/^[NARPX]\s/.test(t)){const n=l.it.filter(i=>esNum(i.s));R.sumDed+=nomNum(n[n.length-2].s);R.sumAb+=nomNum(n[n.length-1].s);continue}
+    const m=t.match(/^([NARPX])\s+(.*)$/);if(!m||dE==null)continue;
+    const tipo=m[1];const nums=l.it.filter(i=>esNum(i.s));if(!nums.length)continue;
+    let con=l.it.filter(i=>!esNum(i.s)).map(i=>i.s).join(' ').replace(/^[NARPX]\s+/,'').replace(/\s+/g,' ').trim();
+    if(/^[NARPX]$/.test(l.it[0].s))con=l.it.slice(1).filter(i=>!esNum(i.s)).map(i=>i.s).join(' ').trim();
+    con=con.replace(/(\s+[A-Z])+$/,'').trim();const mid=(dE+aE)/2;
+    for(const n of nums){const v=nomNum(n.s);
+      if(/,\d{4}$/.test(n.s)){if(/I\.R\.P\.F/.test(con))R.pct=v;continue}
+      const k=n.e>mid?'ab':n.e>dE-35?'ded':'emp';if(k==='emp'||tipo==='P')continue;
+      if(k==='ab'){if(tipo==='N'&&NOM_N[con])R.ab[NOM_N[con]]=Math.round(((R.ab[NOM_N[con]]||0)+v)*100)/100;else R.otros.push([/^DEDUCCION POR REGIMEN/.test(con)?'Devol. S.S.':/^DEDUCCION MECANISMO/.test(con)?'Devol. MEI':nomNombre(con)+(tipo==='A'&&NOM_N[con]?' (atrasos)':''),v])}
+      else{if(/I\.R\.P\.F/.test(con))R.irpf+=v;else if(/MUFACE/.test(con))R.muface+=v;else if(/PASIVOS/.test(con))R.pasivos+=v;
+        else R.ded.push([/^DEDUCCION POR REGIMEN/.test(con)?'Regul. S.S.':/^DEDUCCION MECANISMO/.test(con)?'Regul. MEI':nomNombre(con)+(tipo==='A'&&NOM_N[con]?' (reintegro)':''),v])}}}
+  const r2=v=>Math.round(v*100)/100;
+  R.totAb=r2(Object.values(R.ab).reduce((a,b)=>a+b,0)+R.otros.reduce((a,b)=>a+b[1],0));
+  R.totDed=r2(R.irpf+R.muface+R.pasivos+R.ded.reduce((a,b)=>a+b[1],0));
+  R.ok=Math.abs(R.totAb-R.sumAb)<0.02&&Math.abs(R.totDed-R.sumDed)<0.02&&(R.liq==null||Math.abs(R.totAb-R.totDed-R.liq)<0.02);
+  return R}
+function nomFila(R){const agr=L=>{const o={};L.forEach(([n,v])=>o[n]=Math.round(((o[n]||0)+v)*100)/100);return Object.entries(o)};
+  const det=L=>agr(L).map(([n,v])=>n+' '+v.toFixed(2).replace('.',',')).join(', ')||null;
+  const s=L=>{const t=Math.round(L.reduce((a,b)=>a+b[1],0)*100)/100;return t||null};
+  return {persona:R.persona,anio:R.anio,mes:R.mes,sueldo:R.ab.sueldo||null,complemento_destino:R.ab.complemento_destino||null,complemento_especifico:R.ab.complemento_especifico||null,antiguedad:R.ab.antiguedad||null,formacion:R.ab.formacion||null,paga_extra:R.ab.paga_extra||null,paga_adicional:R.ab.paga_adicional||null,
+    otros:s(R.otros),otros_detalle:det(R.otros),deduccion:s(R.ded),deduccion_detalle:det(R.ded),muface:Math.round(R.muface*100)/100||null,derechos_pasivos:Math.round(R.pasivos*100)/100||null,irpf_pct:R.pct,irpf:Math.round(R.irpf*100)/100||null,revisada:true}}
+function nomSuma(a,b){const o={...a};['sueldo','complemento_destino','complemento_especifico','antiguedad','formacion','paga_extra','paga_adicional','otros','deduccion','muface','derechos_pasivos','irpf'].forEach(k=>{const v=(+a[k]||0)+(+b[k]||0);o[k]=v?Math.round(v*100)/100:null});
+  o.otros_detalle=[a.otros_detalle,b.otros_detalle].filter(Boolean).join(', ')||null;o.deduccion_detalle=[a.deduccion_detalle,b.deduccion_detalle].filter(Boolean).join(', ')||null;o.irpf_pct=a.irpf_pct||b.irpf_pct;return o}
+async function subirNominas(files){
+  for(const f of files){let R;
+    try{R=await leeNominaPdf(f)}catch(e){toast('⚠️ '+f.name+': '+(e.message||e));continue}
+    if(!R.persona)R.persona=st.np||'Fer';
+    const fila=nomFila(R);const liq=Math.round((R.totAb-R.totDed)*100)/100;
+    const ex=(await q(sb.from('nominas').select('*').eq('persona',R.persona).eq('anio',R.anio).eq('mes',R.mes)))[0];
+    const fx=v=>v==null?'—':eur(+v);
+    const filas=[['Sueldo',fila.sueldo],['Compl. destino',fila.complemento_destino],['Compl. específico',fila.complemento_especifico],['Antigüedad',fila.antiguedad],['Formación',fila.formacion],['Paga extra',fila.paga_extra],['Paga adicional',fila.paga_adicional],['Otros abonos',fila.otros],['Deducción (S.S., MEI…)',fila.deduccion],['MUFACE',fila.muface],['Derechos pasivos',fila.derechos_pasivos],['IRPF'+(fila.irpf_pct?' ('+String(fila.irpf_pct).replace('.',',')+' %)':''),fila.irpf]].filter(x=>x[1]);
+    const accion=await new Promise(ok=>{const fm=$('#dlgForm');
+      fm.innerHTML=`<h2>Nómina de ${esc(R.persona)} · ${MES[R.mes-1]} ${R.anio}</h2>
+       <p class="muted" style="margin:0">${esc(f.name)}</p>
+       <div class="scroll"><table>${filas.map(([n,v])=>`<tr><td>${esc(n)}</td><td class="n">${fx(v)}</td></tr>`).join('')}
+        <tr><td><b>Abonos</b></td><td class="n"><b>${eur(R.totAb)}</b></td></tr><tr><td><b>Deducciones</b></td><td class="n"><b>${eur(R.totDed)}</b></td></tr><tr><td><b>Líquido</b></td><td class="n"><b>${eur(liq)}</b></td></tr></table></div>
+       ${fila.otros_detalle?`<p class="muted" style="margin:0"><b>Otros:</b> ${esc(fila.otros_detalle)}</p>`:''}${fila.deduccion_detalle?`<p class="muted" style="margin:0"><b>Deducción:</b> ${esc(fila.deduccion_detalle)}</p>`:''}
+       <p style="margin:0">${R.ok?'✅ Cuadra con los totales del PDF (líquido '+eur(R.liq)+').':'⚠️ No cuadra con los totales del PDF (abonos '+eur(R.sumAb)+', deducciones '+eur(R.sumDed)+', líquido '+(R.liq==null?'—':eur(R.liq))+'). Revísala antes de guardar.'}</p>
+       ${ex?`<p style="margin:0">Ya hay una nómina de ese mes (líquido ${eur(+ex.liquido)}). ¿Qué hago?</p>`:''}
+       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="btn" data-a="no">Cancelar</button>
+       ${ex?'<button type="button" class="btn" data-a="sum">Sumar (complementaria)</button><button type="button" class="btn pri" data-a="rep">Reemplazar</button>':'<button type="button" class="btn pri" data-a="new">Guardar</button>'}</div>`;
+      const d=$('#dlg');fm.onsubmit=e=>e.preventDefault();fm.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{d.close();ok(b.dataset.a)});d.onclose=()=>ok('no');d.showModal()});
+    if(accion==='no')continue;
+    const nota='Nómina PDF '+NOM_MESES[R.mes-1].toLowerCase()+' '+R.anio+' (leída en la app)';
+    try{if(accion==='new')await q(sb.from('nominas').insert({...fila,notas:nota}));
+      else if(accion==='rep')await q(sb.from('nominas').update({...fila,notas:nota}).eq('id',ex.id));
+      else await q(sb.from('nominas').update({...nomSuma(ex,fila),revisada:true,notas:(ex.notas||'')+' + complementaria '+eur(liq)}).eq('id',ex.id));
+      toast('Nómina guardada')}catch(e){toast('⚠️ '+(e.message||e))}}
+  nominas()}
+window.leeNominaPdf=leeNominaPdf;window.nomFila=nomFila;
+
 
 async function luz(){
   const c=st.lc||'Rivas';

@@ -83,7 +83,8 @@ const circ=(ico,col,big)=>`<span class="qa-ic${big?' big':''}" style="--c:${col}
 const catIco=c=>circ(c.icono||PADRES[padreDe(c)][0],PADRES[padreDe(c)][1]);
 let QA_FREC=null,QA_HIST=null;
 async function qaHist(){if(QA_HIST)return QA_HIST;try{const d=new Date();d.setMonth(d.getMonth()-18);QA_HIST=await all('movimientos',b=>b.gte('fecha',d.toISOString().slice(0,10)))}catch(e){QA_HIST=[]}return QA_HIST}
-function sugiereCat(v,tipo){if(!QA_HIST||!(v>0))return null;const m={};QA_HIST.forEach(x=>{if(Math.abs(Math.abs(+x.importe)-v)<0.005){const c=CATS.find(c=>c.id===x.categoria_id);if(c&&c.tipo===tipo&&c.activa!==false)m[c.id]=(m[c.id]||0)+1}});
+function sugiereCat(v,tipo){if(!QA_HIST||!(v>0))return null;const m={};
+  const cR=CATS.find(c=>c.grupo==='__reparto');if(cR&&tipo==='gasto'){const n=QA_HIST.filter(x=>/Parte salud del recibo Mapfre salud\+hogar ([\d,]+)/.test(x.nota||'')&&Math.abs(parseFloat(RegExp.$1.replace(',','.'))-v)<0.005).length;if(n>=2)return{cat:cR,n}}QA_HIST.forEach(x=>{if(Math.abs(Math.abs(+x.importe)-v)<0.005){const c=CATS.find(c=>c.id===x.categoria_id);if(c&&c.tipo===tipo&&c.activa!==false)m[c.id]=(m[c.id]||0)+1}});
   const b=Object.entries(m).sort((a,z)=>z[1]-a[1])[0];return b&&b[1]>=2?{cat:CATS.find(c=>c.id===+b[0]),n:b[1]}:null}
 const fechaLarga=f=>{const d=new Date(f+'T12:00:00'),h=hoy();const t=d.toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'});
   return (f===h?'Hoy · ':'')+t.charAt(0).toUpperCase()+t.slice(1)+(d.getFullYear()!==new Date().getFullYear()?' '+d.getFullYear():'')};
@@ -135,7 +136,12 @@ function movForm(r,reload){
       const signo=(S.cat.tipo==='gasto'||(S.cat.tipo==='traspaso'&&S.cat.nombre.toLowerCase().includes('saliente')))?-1:1;
       const rec={fecha:S.fecha,importe:signo*v,categoria_id:S.cat.id,cuenta_id:S.cuenta,nota:S.nota||null};
       $('#qaSave').disabled=true;
-      try{if(r)await q(sb.from('movimientos').update(rec).eq('id',r.id));else await q(sb.from('movimientos').insert({...rec,origen:'app'}));}
+      const cH=CATS.find(c=>c.nombre==='Seguro hogar Rivas'),cS=CATS.find(c=>c.nombre==='Seguro Salud Maphre');
+      const rep=S.cat.grupo==='__reparto'&&cH&&cS;
+      try{if(rep){const h=Math.round(v*318.11/3013.17*100)/100,tt=v.toFixed(2).replace('.',','),ex=S.nota?' · '+S.nota:'';
+          const rows=[{...rec,importe:signo*(Math.round((v-h)*100)/100),categoria_id:cS.id,nota:'Parte salud del recibo Mapfre salud+hogar '+tt+ex},{...rec,importe:signo*h,categoria_id:cH.id,nota:'Parte hogar del recibo Mapfre salud+hogar '+tt+ex}];
+          if(r){await q(sb.from('movimientos').update(rows[0]).eq('id',r.id));await q(sb.from('movimientos').insert({...rows[1],origen:'app'}))}else await q(sb.from('movimientos').insert(rows.map(x=>({...x,origen:'app'}))))}
+        else if(r)await q(sb.from('movimientos').update(rec).eq('id',r.id));else await q(sb.from('movimientos').insert({...rec,origen:'app'}));}
       catch(e){$('#qaSave').disabled=false;return}
       st.qaCuenta=S.cuenta;save();QA_FREC=null;QA_HIST=null;cerrar();toast('Guardado');reload()};
   };

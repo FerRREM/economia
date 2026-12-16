@@ -81,7 +81,10 @@ const PORDEN=Object.keys(PADRES);
 const padreDe=c=>c?.padre&&PADRES[c.padre]?c.padre:(c?.tipo==='traspaso'?'Traspasos':'Otros');
 const circ=(ico,col,big)=>`<span class="qa-ic${big?' big':''}" style="--c:${col}">${esc(ico||'•')}</span>`;
 const catIco=c=>circ(c.icono||PADRES[padreDe(c)][0],PADRES[padreDe(c)][1]);
-let QA_FREC=null;
+let QA_FREC=null,QA_HIST=null;
+async function qaHist(){if(QA_HIST)return QA_HIST;try{const d=new Date();d.setMonth(d.getMonth()-18);QA_HIST=await all('movimientos',b=>b.gte('fecha',d.toISOString().slice(0,10)))}catch(e){QA_HIST=[]}return QA_HIST}
+function sugiereCat(v,tipo){if(!QA_HIST||!(v>0))return null;const m={};QA_HIST.forEach(x=>{if(Math.abs(Math.abs(+x.importe)-v)<0.005){const c=CATS.find(c=>c.id===x.categoria_id);if(c&&c.tipo===tipo&&c.activa!==false)m[c.id]=(m[c.id]||0)+1}});
+  const b=Object.entries(m).sort((a,z)=>z[1]-a[1])[0];return b&&b[1]>=2?{cat:CATS.find(c=>c.id===+b[0]),n:b[1]}:null}
 const fechaLarga=f=>{const d=new Date(f+'T12:00:00'),h=hoy();const t=d.toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'});
   return (f===h?'Hoy · ':'')+t.charAt(0).toUpperCase()+t.slice(1)+(d.getFullYear()!==new Date().getFullYear()?' '+d.getFullYear():'')};
 const mueveDia=(f,n)=>{const d=new Date(f+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
@@ -101,22 +104,26 @@ function movForm(r,reload){
       <div class="qa-body">
         <div class="qa-seg">${[['gasto','Gasto'],['ingreso','Ingreso'],['traspaso','Traspaso']].map(([k,t])=>`<button data-t="${k}" class="${S.tipo===k?'on t-'+k:''}">${t}</button>`).join('')}</div>
         <label class="qa-imp t-${S.tipo}"><input id="qaImp" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(S.importe)}"><span>€</span></label>
-        ${TR?'':`<button class="qa-row qa-cat" id="qaCat">${S.cat?catIco(S.cat)+`<span class="qa-cn">${esc(S.cat.nombre)}<small>${esc(padreDe(S.cat))}</small></span>`:circ('?','#c5ccd6')+'<span class="qa-cn ph">Elige categoría</span>'}<span class="qa-go">›</span></button>`}
+        ${TR?'':`<button class="qa-row qa-cat${S.sug?' sug':''}" id="qaCat">${S.cat?catIco(S.cat)+`<span class="qa-cn">${esc(S.cat.nombre)}<small>${S.sug?'✨ Sugerida: '+S.sug+' veces con este importe':esc(padreDe(S.cat))}</small></span>`:circ('?','#c5ccd6')+'<span class="qa-cn ph">Elige categoría</span>'}<span class="qa-go">›</span></button>`}
         <label class="qa-row qa-nota"><span class="qa-ri">📝</span><input id="qaNota" placeholder="Escribe una nota" value="${esc(S.nota)}"></label>
         <div class="qa-row qa-dt"><span class="qa-ri">📅</span><button class="qa-arr" data-d="-1">‹</button><label class="qa-fecha">${fechaLarga(S.fecha)}<input type="date" id="qaF" value="${S.fecha}"></label><button class="qa-arr" data-d="1">›</button></div>
         ${TR?`<div class="qa-row qa-ctas qa-tr"><span class="qa-ri"><small>Sale de</small>📤</span><div>${chips(S.cuenta,'c')}</div></div><div class="qa-row qa-ctas qa-tr"><span class="qa-ri"><small>Entra en</small>📥</span><div>${chips(S.dest,'d')}</div></div>${S.cuenta===S.dest?'<p class="muted" style="margin:0 4px">Elige dos cuentas distintas.</p>':''}`:`<div class="qa-row qa-ctas"><span class="qa-ri">👛</span><div>${chips(S.cuenta,'c')}</div></div>`}
       </div>
       <div class="qa-bot"><button class="btn pri qa-save" id="qaSave" ${ok?'':'disabled'}>Guardar</button></div>`;
     const imp=$('#qaImp');
-    imp.oninput=()=>{S.importe=imp.value.replace(/[^0-9.,]/g,'');if(imp.value!==S.importe)imp.value=S.importe;$('#qaSave').disabled=!okF()};
+    const catHtml=()=>S.cat?catIco(S.cat)+`<span class="qa-cn">${esc(S.cat.nombre)}<small>${S.sug?'✨ Sugerida: '+S.sug+' veces con este importe':esc(padreDe(S.cat))}</small></span>`:circ('?','#c5ccd6')+'<span class="qa-cn ph">Elige categoría</span>';
+    let tsg;imp.oninput=()=>{S.importe=imp.value.replace(/[^0-9.,]/g,'');if(imp.value!==S.importe)imp.value=S.importe;$('#qaSave').disabled=!okF();
+      if(TR||r)return;clearTimeout(tsg);tsg=setTimeout(async()=>{await qaHist();const v=parseFloat(S.importe.replace(',','.'));const g=sugiereCat(v,S.tipo);
+        if(!S.cat||S.sug){if(g){S.cat=g.cat;S.sug=g.n}else if(S.sug){S.cat=null;S.sug=0}const b=$('#qaCat');if(b){b.innerHTML=catHtml()+'<span class="qa-go">›</span>';b.classList.toggle('sug',!!S.sug)}$('#qaSave').disabled=!okF()}},250)};
+    if(!r&&!TR)qaHist();
     $('#qaNota').oninput=e=>S.nota=e.target.value;
     $('#qaX').onclick=cerrar;
-    el.querySelectorAll('.qa-seg [data-t]').forEach(b=>b.onclick=()=>{S.tipo=b.dataset.t;if(S.cat&&S.cat.tipo!==S.tipo)S.cat=null;draw()});
+    el.querySelectorAll('.qa-seg [data-t]').forEach(b=>b.onclick=()=>{S.tipo=b.dataset.t;if(S.cat&&S.cat.tipo!==S.tipo){S.cat=null;S.sug=0}draw()});
     el.querySelectorAll('.qa-arr').forEach(b=>b.onclick=()=>{S.fecha=mueveDia(S.fecha,+b.dataset.d);draw()});
     $('#qaF').onchange=e=>{if(e.target.value){S.fecha=e.target.value;draw()}};
     el.querySelectorAll('.qa-ctas [data-c]').forEach(b=>b.onclick=()=>{S.cuenta=+b.dataset.c;draw()});
     el.querySelectorAll('.qa-ctas [data-d]').forEach(b=>b.onclick=()=>{S.dest=+b.dataset.d;draw()});
-    if(!TR)$('#qaCat').onclick=()=>pickCat(S.tipo,c=>{S.cat=c;S.tipo=c.tipo;draw()});
+    if(!TR)$('#qaCat').onclick=()=>pickCat(S.tipo,c=>{S.cat=c;S.sug=0;S.tipo=c.tipo;draw()});
     if(r)$('#qaDel').onclick=async()=>{const b=$('#qaDel');if(!b.dataset.c){b.dataset.c=1;b.textContent='¿Seguro?';return}
       await q(sb.from('movimientos').delete().eq('id',r.id));cerrar();toast('Borrado');reload()};
     $('#qaSave').onclick=async()=>{const v=parseFloat(S.importe.replace(',','.'));if(!okF())return;
@@ -229,7 +236,7 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
      ${M?`<div class="mc-m"><div class="mc-mt">Media de los ${M.n} meses anteriores</div><div class="mc-mg"><span class="ing">${eur(M.i)}</span><span class="gas">${eur(M.g)}</span><span class="aho">${eur(M.a)}</span></div>
        <div class="mc-cmp">${cur?'Llevas':'Fue'} ${a>=M.a?'<b class="ing">'+eur(a-M.a)+' más</b>':'<b class="gas">'+eur(M.a-a)+' menos</b>'} de ahorro que la media</div></div>`:''}</div>`};
   const selK=st.anio*100+st.mes;
-  $('#view').innerHTML=`<div class="mcar-w"><div class="mcar" id="mCar"><div class="mc-sp"></div>${keys.map(card).join('')}<div class="mc-sp"></div></div><div class="muted mcar-hint">← desliza para ver meses anteriores</div></div>
+  $('#view').innerHTML=`<div class="card sav" id="mSav"><div class="sav-h"><span>Ahorro total</span><b class="muted">…</b></div></div><div class="mcar-w"><div class="mcar" id="mCar"><div class="mc-sp"></div>${keys.map(card).join('')}<div class="mc-sp"></div></div><div class="muted mcar-hint">← desliza para ver meses anteriores</div></div>
     <div id="mExtra"></div>
     <div class="tools"><select id="mCat"><option value="">Todas las categorías</option>${CATS.map(c=>`<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</select><input id="mBus" placeholder="Buscar en notas o categoría"></div>
     <div class="card list" id="mLst"></div>`;
@@ -245,11 +252,11 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
     bars($('#figMU'),ult,{color:'var(--acc)'})};
   const draw=()=>{const t=($('#mBus').value||'').toLowerCase(),cf=$('#mCat').value;
     const L=mov.filter(x=>(!cf||x.categoria_id==cf)&&(!t||(CATS.find(c=>c.id===x.categoria_id)?.nombre+' '+(x.nota||'')).toLowerCase().includes(t)));
-    const tot=L.reduce((a,b)=>a+ +b.importe,0);
-    $('#mLst').innerHTML=`<p class="muted">${MESL[st.mes-1]} ${st.anio} · ${L.length} movimientos · saldo ${eur(tot)}</p>`+L.map(x=>itemMov(x,mov.indexOf(x))).join('')};
+    const tp=x=>CATS.find(c=>c.id===x.categoria_id)?.tipo;const ing=L.filter(x=>tp(x)==='ingreso').reduce((a,b)=>a+ +b.importe,0),gas=-L.filter(x=>tp(x)==='gasto').reduce((a,b)=>a+ +b.importe,0),ntr=L.filter(x=>tp(x)==='traspaso').length;
+    $('#mLst').innerHTML=`<p class="muted">${MESL[st.mes-1]} ${st.anio} · ${L.length} movimientos · ingresos ${eur(ing)} · gastos ${eur(gas)}${ntr?` · ${ntr} traspasos (no cuentan como gasto ni ingreso)`:''}</p>`+L.map(x=>itemMov(x,mov.indexOf(x))).join('')};
   const load=async()=>{const ini=`${st.anio}-${String(st.mes).padStart(2,'0')}-01`;const fin=new Date(st.anio,st.mes,1);const fs=`${fin.getFullYear()}-${String(fin.getMonth()+1).padStart(2,'0')}-01`;
     $('#hSub').textContent=MESL[st.mes-1]+' de '+st.anio;const me=++cargando;
-    const d=await q(sb.from('movimientos').select('*').gte('fecha',ini).lt('fecha',fs).order('fecha',{ascending:false}).limit(2000));if(me!==cargando)return;mov=d;extra();draw()};
+    const d=await q(sb.from('movimientos').select('*').gte('fecha',ini).lt('fecha',fs).order('fecha',{ascending:false}).order('id',{ascending:false}).limit(2000));if(me!==cargando)return;mov=d;extra();draw()};
   car.querySelectorAll('.mc').forEach(c=>c.classList.toggle('on',+c.dataset.k===selK));
   car.onscroll=()=>{clearTimeout(tmo);tmo=setTimeout(()=>{const mid=car.scrollLeft+car.clientWidth/2+car.offsetLeft;let best=null,bd=1e9;
     car.querySelectorAll('.mc').forEach(c=>{const dd=Math.abs(c.offsetLeft+c.clientWidth/2-mid);if(dd<bd){bd=dd;best=c}});
@@ -257,6 +264,13 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
     if(k!==st.anio*100+st.mes){st.anio=Math.floor(k/100);st.mes=k%100;save();load()}},140)};
   car.onclick=e=>{const c=e.target.closest('.mc');if(c)go(+c.dataset.k,1)};
   $('#mBus').oninput=draw;$('#mCat').onchange=draw;load();
+  q(sb.from('v_saldos').select('*')).then(S=>{S=S.filter(x=>x.activa!==false&&(+x.saldo||x.ultimo));const tot=S.reduce((a,b)=>a+ +b.saldo,0);
+    const inv=x=>/trade|axa|fondo|plan|bolsa/i.test(x.nombre);const sub=f=>S.filter(f).reduce((a,b)=>a+ +b.saldo,0);
+    const fila=x=>`<div class="sav-r"><span>${esc(x.nombre)}</span><b class="${+x.saldo<0?'gas':''}">${eur(+x.saldo)}</b></div>`;
+    $('#mSav').innerHTML=`<details class="sav-d"><summary class="sav-h"><span>💰 Ahorro total<small>bancos, efectivo e inversión</small></span><b>${eur(tot)}</b></summary>
+      <div class="sav-g"><div class="sav-t"><span>Cuentas y efectivo</span><b>${eur(sub(x=>!inv(x)))}</b></div>${S.filter(x=>!inv(x)).sort((a,b)=>b.saldo-a.saldo).map(fila).join('')}</div>
+      <div class="sav-g"><div class="sav-t"><span>Inversión</span><b>${eur(sub(inv))}</b></div>${S.filter(inv).sort((a,b)=>b.saldo-a.saldo).map(fila).join('')}</div>
+      <p class="muted sav-n">Saldo calculado con los movimientos apuntados en la app.</p></details>`}).catch(()=>{});
   $('#mLst').onclick=e=>{const it=e.target.closest('[data-k]');if(it)movForm(mov[+it.dataset.k],movs)};
 }
 

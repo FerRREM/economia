@@ -268,3 +268,14 @@ header.top #bOut{padding:3px 10px;font-size:12px;min-height:0;line-height:1.3;bo
 
 .qa-tr .qa-ri{display:grid;justify-items:center;font-size:16px;flex-basis:48px;width:48px;line-height:1.1}
 .qa-tr .qa-ri small{font-size:10px;font-weight:700;color:var(--soft);text-transform:uppercase;letter-spacing:.03em;margin-bottom:2px}
+
+.sav{padding:0;overflow:hidden}.sav-d>summary{list-style:none;cursor:pointer}.sav-d>summary::-webkit-details-marker{display:none}
+.sav-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px}
+.sav-h span{font-weight:700}.sav-h small{display:block;font-weight:500;font-size:12px;color:var(--soft)}
+.sav-h b{font-size:24px;color:var(--ok);font-variant-numeric:tabular-nums}
+.sav-d[open] .sav-h{border-bottom:1px solid var(--line)}
+.sav-g{padding:8px 16px}.sav-g+.sav-g{border-top:1px dashed var(--line)}
+.sav-t{display:flex;justify-content:space-between;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--soft);margin:4px 0}
+.sav-r{display:flex;justify-content:space-between;padding:5px 0;font-size:15px}.sav-r b{font-variant-numeric:tabular-nums}
+.sav-n{padding:0 16px 10px;font-size:12px;margin:0}
+.qa-cat.sug{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ok) 45%,transparent)}

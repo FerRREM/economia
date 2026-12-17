@@ -1258,7 +1258,7 @@ async function familia(){
     const pk=+p.dosis_peso_kg||null,vale=!pk||Math.abs(pk-kg)<0.05;
     const fila=(nom,conc,ped,lab)=>`<div class="dos-r"><span>${nom} <small>solución oral ${conc}</small></span><b>${ped&&vale?esc(ped):lab||'—'} por toma</b></div>`;
     dosisH=`<div class="dos" id="bDos" role="button"><div class="dos-h">💊 Dosis de medicamentos</div>
-      ${fila('Paracetamol','100 mg/ml',p.dosis_paracetamol,pr?ml(pr[1]):'')}${fila('Ibuprofeno','40 mg/ml',p.dosis_ibuprofeno,ib?ml(ib[1]).replace(' ml','')+' a '+ml(ib[2]):'')}</div>`}
+      ${fila('Paracetamol','100 mg/ml',p.dosis_paracetamol,pr?ml(pr[1]):'')}${fila('Ibuprofeno','40 mg/ml',p.dosis_ibuprofeno,ib?ml(ib[1]):'')}</div>`}
   $('#hSub').textContent='Libro de salud';
   const SECS=[['cre','📏','Crecimiento'],['med','🩺','Médico'],['mdc','💊','Medicación'],...(nino?[['vac','💉','Vacunas'],['hit','⭐','Hitos'],['col','🎒','Colegio']]:[])];
   const tiposV=[...new Set(vi.map(v=>v.tipo||'Otro'))];const vt=tiposV.includes(st.vtipo)?st.vtipo:'';

@@ -625,13 +625,14 @@ function leeCargador(L,nombre){
   const R={fecha_inicio:sm?d(sm[1]):ses[0]?.fecha,fecha_fin:sm?d(sm[2]):ses.at(-1)?.fecha,n:sm?+sm[3]:ses.length,
     kwh:sm?+sm[4].replace(',',''):Math.round(ses.reduce((a,x)=>a+x.kwh,0)*100)/100,coste:sm?+sm[7].replace(',',''):Math.round(ses.reduce((a,x)=>a+x.eur,0)*100)/100,ses};
   const sk=Math.round(ses.reduce((a,x)=>a+x.kwh,0)*100)/100;R.ok=!!sm&&ses.length===R.n&&Math.abs(sk-R.kwh)<0.05;
-  R.origen='Wallbox: informe de sesiones (PDF)';R.notas=`Informe de sesiones: ${R.n} cargas, Wallbox estimaba ${n2(R.coste,2)} €`;
+  R.origen='Wallbox: informe de sesiones (PDF)';R.notas=`Informe de sesiones: ${R.n} cargas`;
   return R}
-async function subirCargador(files,F,EV,reload){
+async function subirCargador(files,F,EV,reload,precio){
   for(const f of files){let L,R;try{L=await pdfLineas(f)}catch(e){toast('⚠️ '+f.name+': '+(e.message||e));continue}
     R=leeCargador(L,f.name);if(!R||!R.fecha_inicio){toast('⚠️ '+f.name+': no parece un informe de sesiones de Wallbox');continue}
     const ex=(await q(sb.from('ev_cargas').select('id').eq('vehiculo_id',EV.id).eq('fecha_inicio',R.fecha_inicio)))[0];
-    await esperaForm({title:(R.ok?'✅ Cuadra':'⚠️ Revisa los datos')+` · Cargador ${MES[+R.fecha_inicio.slice(5,7)-1]} ${R.fecha_inicio.slice(0,4)}`+(ex?' · reemplaza la existente':''),fields:F,
+    const pr=precio?precio((new Date(R.fecha_inicio+'T12:00:00').getTime()+new Date(R.fecha_fin+'T12:00:00').getTime())/2):null;
+    await esperaForm({title:(R.ok?'✅ Cuadra':'⚠️ Revisa los datos')+` · Cargador ${MES[+R.fecha_inicio.slice(5,7)-1]} ${R.fecha_inicio.slice(0,4)}`+(pr?` · ${eur(R.kwh*pr.p)} con vuestra tarifa`:'')+(ex?' · reemplaza la existente':''),fields:F,
       values:{fecha_inicio:R.fecha_inicio,fecha_fin:R.fecha_fin,kwh:R.kwh,origen:R.origen,notas:R.notas},
       onSave:async o=>{const rec={...o,vehiculo_id:EV.id};if(ex)await q(sb.from('ev_cargas').update(rec).eq('id',ex.id));else await q(sb.from('ev_cargas').insert(rec))}})}
   reload()}
@@ -1046,7 +1047,7 @@ async function consumo(){
     <div class="card"><div class="tools"><h3>⛽ Repostajes del ${esc(GS.nombre)}</h3>${addBtn('+ Repostaje','Repostaje','vehiculo_energia',FR,consumo,{vehiculo_id:GS.id,fecha:T})}</div>
       ${crudTable({table:'vehiculo_energia',title:'repostaje',rows:ene.filter(e=>e.vehiculo_id===GS.id&&e.importe!=null).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).slice(0,25),fields:FR,reload:consumo,cols:[{label:'Fecha',f:r=>fdate(r.fecha)},{label:'Km',n:1,f:r=>r.km?n2(r.km,0):''},{label:'Litros',n:1,h:1,f:r=>r.litros?n2(r.litros):''},{label:'€',n:1,f:r=>eur(r.importe)}]})}
       <p class="muted">Para calcular bien el gasto por km, apunta los km en cada repostaje y llena el depósito.</p></div>`;
-  {const ip=$('#evPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirCargador(fs,FC,EV,consumo)}}
+  {const ip=$('#evPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirCargador(fs,FC,EV,consumo,precio)}}
   const el=$('#figAc');if(el){const pts=LE.map(x=>({t:x.t,k:x.km-LE[0].km}));
     const draw=()=>{const W=el.clientWidth,H=el.clientHeight;if(!W||pts.length<2)return;const l=46,r=10,tp=10,b=22;const tA=pts[0].t,tB=pts[pts.length-1].t;const ymax=pts[pts.length-1].k*gEurKm*1.05;
       const X=t=>l+(t-tA)/(tB-tA||1)*(W-l-r),Y=v=>tp+(1-v/ymax)*(H-tp-b);

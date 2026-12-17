@@ -492,8 +492,22 @@ function leeLuz(L,nombre){
   if(per){R.fecha_inicio=fFecha(per[1]);R.fecha_fin=fFecha(per[2])}
   if(R.fecha_inicio&&R.fecha_fin){R.dias=Math.round((new Date(R.fecha_fin)-new Date(R.fecha_inicio))/864e5);R.anio=+R.fecha_fin.slice(0,4);
     const dm=f=>f.slice(8,10)+'-'+f.slice(5,7);R.periodo=dm(R.fecha_inicio)+' al '+dm(R.fecha_fin)}
-  let tp=0,te=0,kw={},pk={},npot=0,nen=0;
+  let tp=0,te=0,kw={},pk={},npot=0,nen=0;const vis=R.compania==='Visalia';
+  const ult=l=>{const a=[...l.matchAll(/(-?\d{1,3}(?:\.\d{3})*,\d{2})\s*€(?!\s*\/)/g)];return a.length?fNum(a[a.length-1][1]):null};
+  if(vis){const dd=T1.match(/Periodo:\s*(\d+)\s*d[ií]as/i);if(dd)R.dias=+dd[1]}
   for(const l of L){
+    if(vis){let m=l.match(/T[ée]rmino fijo P([12])\s+([\d,]+)\s*kW\s+([\d,]+)\s*€\/kW/i);
+      if(m){R.potencia_kw=fNum(m[2]);R['precio_pot_p'+m[1]]=fNum(m[3]);tp+=ult(l)||0;continue}
+      m=l.match(/T[ée]rmino de energ[ií]a P([1-3])\s+([\d.,]+)\s*kWh\s+([\d,]+)\s*€\/kWh/i);
+      if(m){kw[m[1]]=(kw[m[1]]||0)+fNum(m[2]);pk[m[1]]=fNum(m[3]);te+=ult(l)||0;continue}
+      let v;
+      if(/bono social/i.test(l)&&R.bono_social==null&&(v=ult(l))!=null){R.bono_social=v;continue}
+      if(/impuesto el[ée]ctrico/i.test(l)&&(v=ult(l))!=null){R.impuesto_electrico=v;continue}
+      if(/^\s*Alquiler/i.test(l)&&(v=ult(l))!=null){R.alquiler=v;continue}
+      if(/^\s*Descuento/i.test(l)&&(v=ult(l))!=null){R.descuento=Math.round(((R.descuento||0)+Math.abs(v))*100)/100;continue}
+      if(/^\s*IVA\b/i.test(l)&&(v=ult(l))!=null){R.iva=v;continue}
+      if(/^\s*Total:/i.test(l)&&(v=ult(l))!=null){R.total=v;continue}
+      continue}
     let m=l.match(/([\d.]+,\d+)\s*kW\s*[x*×]\s*(\d+,\d{3,})\s*(?:€|Eur)\s*\/\s*kW(?!h)/i);
     if(m){const pi=l.match(/\bP\s?([12])\b/);const p=pi?+pi[1]:/valle/i.test(l)?2:(++npot>1?2:1);R.potencia_kw=fNum(m[1]);R['precio_pot_p'+p]=fNum(m[2]);const a=eurTras(l,m.index+m[0].length);if(a!=null)tp+=a;continue}
     m=l.match(/([\d.]+(?:,\d+)?)\s*kWh\s*[x*×]\s*(\d+,\d{3,})\s*(?:€|Eur)?\s*\/?\s*kWh/i);
@@ -581,6 +595,21 @@ function leeAgua(L,nombre){
     R.otros=imp(/CUOTA FIJA INVERSIONES/i);R.iva=imp(/IMPORTE IVA/i)}
   else{R.consumo_importe=imp(/^\s*Aducci[oó]n|^\s*Distribuci[oó]n|Consumo de agua/i);R.cuota_fija=imp(/Cuota (fija|de servicio)/i);R.alcantarillado=imp(/Alcantarillado/i);R.depuracion=imp(/Depuraci[oó]n/i);
     R.iva=imp(/^\s*(I\.?V\.?A|\d+\s*%\s*IVA)/i)}
+  if(cy){const MM={ENE:1,FEB:2,MAR:3,ABR:4,MAY:5,JUN:6,JUL:7,AGO:8,SEP:9,SEPT:9,OCT:10,NOV:11,DIC:12};
+    const fm=(d,m,y)=>`${y}-${String(MM[m.toUpperCase()]||0).padStart(2,'0')}-${d}`;
+    const pe=T1.match(/(\d{2})\/([A-Za-z]{3,4})\/(\d{4})\s*-\s*(\d{2})\/([A-Za-z]{3,4})\/(\d{4})\s+([\d.,]+)\s*m[³3]\s+([\d.,]+)\s*m[³3]\s+([\d.,]+)\s*m[³3]/);
+    if(pe){R.fecha_inicio=fm(pe[1],pe[2],pe[3]);R.fecha_fin=fm(pe[4],pe[5],pe[6]);R.lectura_anterior=fNum(pe[7]);R.lectura_actual=fNum(pe[8]);R.m3=R.m3_facturados=fNum(pe[9])}
+    const nf=T1.match(/N\.?º Factura[\s\S]{0,120}?\b(\d{9,10})\s+(\d{12})\b/);if(nf)R.num_factura=nf[2];
+    const em=T1.match(/Madrid,\s*(\d{1,2}) de ([a-záéíóú]+) de (\d{4})/i);const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+    const fc=T1.match(/cargar[áa] a partir del d[ií]a (\d{2}\/\d{2}\/\d{4})/i);if(fc)R.fecha_cargo=fFecha(fc[1]);
+    if(R.fecha_fin){R.anio=+R.fecha_fin.slice(0,4);R.mes=+R.fecha_fin.slice(5,7)}
+    const lin=re=>{const l=L.find(l=>re.test(l));return l?eurTras(l,l.search(re)):null};
+    R.consumo_importe=lin(/^\s*Consumo\s+-?[\d.,]+\s*€/i);R.cuota_fija=lin(/^\s*Cuota de servicio fija/i);R.alcantarillado=null;R.depuracion=null;R.otros=null;
+    const bs=lin(/Base sometida/i);R.iva=lin(/^\s*Importe IVA/i);R.total=lin(/Total factura/i);
+    R.calc=Math.round(((R.consumo_importe||0)+(R.cuota_fija||0)+(R.iva||0))*100)/100;R.ok=R.total!=null&&Math.abs(R.calc-R.total)<0.03;
+    const dias=R.fecha_inicio&&R.fecha_fin?Math.round((new Date(R.fecha_fin)-new Date(R.fecha_inicio))/864e5):null;
+    R.notas=`Factura ${R.num_factura||''}${em?' del '+String(em[1]).padStart(2,'0')+'/'+String(MES.indexOf(em[2].toLowerCase())+1).padStart(2,'0')+'/'+em[3]:''}${dias?' ('+dias+' días)':''}.${bs!=null?' Base '+n2(bs,2)+' € + IVA 10 % '+n2(R.iva||0,2)+' €.':''}`;
+    return R}
   const tl=L.filter(l=>/TOTAL (FACTURA|A PAGAR|IMPORTE)/i.test(l)).map(l=>eurTras(l,l.search(/TOTAL/i)+5)).filter(v=>v!=null);R.total=tl.length?Math.max(...tl):null;
   R.calc=Math.round(((R.consumo_importe||0)+(R.cuota_fija||0)+(R.alcantarillado||0)+(R.depuracion||0)+(R.otros||0)+(R.iva||0))*100)/100;
   R.ok=R.total!=null&&Math.abs(R.calc-R.total)<0.03;
@@ -588,6 +617,24 @@ function leeAgua(L,nombre){
   R.notas='Factura '+(R.compania==='FCC Aqualia'?'Aqualia ':'')+(R.num_factura||'')+(dias?' ('+dias+' días)':'');
   return R}
 
+function leeCargador(L,nombre){
+  const T1=L.join(' ');if(!/Charging Session Report|Wallbox/i.test(T1))return null;
+  const d=x=>{const m=x.match(/(\d{2})\.(\d{2})\.(\d{4})/);return m?`${m[3]}-${m[2]}-${m[1]}`:null};
+  const sm=T1.match(/(\d{2}\.\d{2}\.\d{4})\s*-\s*(\d{2}\.\d{2}\.\d{4})\s+(\d+)\s+([\d.,]+)\s*kWh\s+(\d+)h\s*(\d+)min\s+([\d.,]+)\s*EUR/i);
+  const ses=L.map(l=>l.match(/(\d{2}\.\d{2}\.\d{4})\s+(\d{2}:\d{2})\s+([\d.]+)\s*kWh\s+(\d+)h\s*(\d+)min\s+([\d.]+)\s*EUR/)).filter(Boolean).map(m=>({fecha:d(m[1]),hora:m[2],kwh:+m[3],eur:+m[6]}));
+  const R={fecha_inicio:sm?d(sm[1]):ses[0]?.fecha,fecha_fin:sm?d(sm[2]):ses.at(-1)?.fecha,n:sm?+sm[3]:ses.length,
+    kwh:sm?+sm[4].replace(',',''):Math.round(ses.reduce((a,x)=>a+x.kwh,0)*100)/100,coste:sm?+sm[7].replace(',',''):Math.round(ses.reduce((a,x)=>a+x.eur,0)*100)/100,ses};
+  const sk=Math.round(ses.reduce((a,x)=>a+x.kwh,0)*100)/100;R.ok=!!sm&&ses.length===R.n&&Math.abs(sk-R.kwh)<0.05;
+  R.origen='Wallbox: informe de sesiones (PDF)';R.notas=`Informe de sesiones: ${R.n} cargas, Wallbox estimaba ${n2(R.coste,2)} €`;
+  return R}
+async function subirCargador(files,F,EV,reload){
+  for(const f of files){let L,R;try{L=await pdfLineas(f)}catch(e){toast('⚠️ '+f.name+': '+(e.message||e));continue}
+    R=leeCargador(L,f.name);if(!R||!R.fecha_inicio){toast('⚠️ '+f.name+': no parece un informe de sesiones de Wallbox');continue}
+    const ex=(await q(sb.from('ev_cargas').select('id').eq('vehiculo_id',EV.id).eq('fecha_inicio',R.fecha_inicio)))[0];
+    await esperaForm({title:(R.ok?'✅ Cuadra':'⚠️ Revisa los datos')+` · Cargador ${MES[+R.fecha_inicio.slice(5,7)-1]} ${R.fecha_inicio.slice(0,4)}`+(ex?' · reemplaza la existente':''),fields:F,
+      values:{fecha_inicio:R.fecha_inicio,fecha_fin:R.fecha_fin,kwh:R.kwh,origen:R.origen,notas:R.notas},
+      onSave:async o=>{const rec={...o,vehiculo_id:EV.id};if(ex)await q(sb.from('ev_cargas').update(rec).eq('id',ex.id));else await q(sb.from('ev_cargas').insert(rec))}})}
+  reload()}
 async function subirAgua(files,F){
   for(const f of files){let L,R;try{L=await pdfLineas(f)}catch(e){toast('⚠️ '+f.name+': '+(e.message||e));continue}
     R=leeAgua(L,f.name);if(!R.compania){toast('⚠️ '+f.name+': no parece una factura de Aqualia ni del Canal');continue}
@@ -596,7 +643,7 @@ async function subirAgua(files,F){
       onSave:async o=>{const rec={...o,revisada:true,origen:'PDF '+(R.num_factura||f.name),m3_facturados:o.m3_facturados??R.m3_facturados};
         if(ex)await q(sb.from('agua_facturas').update(rec).eq('id',ex.id));else await q(sb.from('agua_facturas').insert(rec))}})}
   agua()}
-window.leeNominaPdf=leeNominaPdf;window.leeLuz=leeLuz;window.leeRemica=leeRemica;window.leeAgua=leeAgua;window.pdfLineas=pdfLineas;window.nomFila=nomFila;
+window.leeNominaPdf=leeNominaPdf;window.leeLuz=leeLuz;window.leeRemica=leeRemica;window.leeAgua=leeAgua;window.leeCargador=leeCargador;window.pdfLineas=pdfLineas;window.nomFila=nomFila;
 
 
 async function luz(){
@@ -991,7 +1038,7 @@ async function consumo(){
     <div class="card"><h3>¿Y con dos coches iguales?</h3><p class="muted" style="margin-top:2px">Los ${n2(totKm,0)} km que habéis hecho entre los dos coches desde ${fdate(f0)}:</p>
       ${[['⛽⛽ Dos de gasolina',todoG,'#f05a5a'],['⚡⛽ Lo que habéis hecho',real,'#f0a030'],['⚡⚡ Dos eléctricos',todoE,'#2bb673']].map(([t,v,c])=>`<div class="esc"><div class="esct"><span>${t}</span><b>${eur(v)}</b></div><div class="escb"><i style="width:${v/Math.max(todoG,real,todoE)*100}%;background:${c}"></i></div></div>`).join('')}
       <p class="muted">Con dos coches de gasolina habríais gastado <b>${eur(todoG-real)}</b> más en combustible. Con dos eléctricos, <b>${eur(real-todoE)}</b> menos que ahora. Da igual que fuera un solo coche de gasolina o dos: lo que cuenta son los km.</p></div>`:''}
-    <div class="card"><div class="tools"><h3>⚡ Cargas del ${esc(EV.nombre)}</h3><span>${addBtn('+ kWh del cargador','kWh cargados','ev_cargas',FC,consumo,{fecha_fin:T})}</span></div>
+    <div class="card"><div class="tools"><h3>⚡ Cargas del ${esc(EV.nombre)}</h3><span>${pdfBtn('evPdf','Subir informe Wallbox (PDF)')+addBtn('+ A mano','kWh cargados','ev_cargas',FC,consumo,{fecha_fin:T})}</span></div>
       ${crudTable({table:'ev_cargas',title:'carga',rows:[...C].reverse(),fields:FC,reload:consumo,cols:[{label:'Periodo',f:r=>`${fdate(r.fecha_inicio)} – ${fdate(r.fecha_fin)}`},{label:'kWh',n:1,f:r=>n2(r.kwh,0)},{label:'Km',n:1,f:r=>r.km?n2(r.km,0):''},{label:'kWh/100',n:1,f:r=>r.k100?n2(r.k100,1):''},{label:'€',n:1,f:r=>r.eur!=null?eur(r.eur):''}]})}
       <p class="muted">${mesesDatos} periodos con kWh. Mándame cada mes el archivo del cargador y lo añado; los km de cada periodo salen de tus lecturas.</p></div>
     <div class="card"><div class="tools"><h3>📍 Lecturas de km</h3>${addBtn('+ Km','Lectura de km','vehiculo_energia',FL,consumo,{vehiculo_id:EV.id,fecha:T})}</div>
@@ -999,6 +1046,7 @@ async function consumo(){
     <div class="card"><div class="tools"><h3>⛽ Repostajes del ${esc(GS.nombre)}</h3>${addBtn('+ Repostaje','Repostaje','vehiculo_energia',FR,consumo,{vehiculo_id:GS.id,fecha:T})}</div>
       ${crudTable({table:'vehiculo_energia',title:'repostaje',rows:ene.filter(e=>e.vehiculo_id===GS.id&&e.importe!=null).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).slice(0,25),fields:FR,reload:consumo,cols:[{label:'Fecha',f:r=>fdate(r.fecha)},{label:'Km',n:1,f:r=>r.km?n2(r.km,0):''},{label:'Litros',n:1,h:1,f:r=>r.litros?n2(r.litros):''},{label:'€',n:1,f:r=>eur(r.importe)}]})}
       <p class="muted">Para calcular bien el gasto por km, apunta los km en cada repostaje y llena el depósito.</p></div>`;
+  {const ip=$('#evPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirCargador(fs,FC,EV,consumo)}}
   const el=$('#figAc');if(el){const pts=LE.map(x=>({t:x.t,k:x.km-LE[0].km}));
     const draw=()=>{const W=el.clientWidth,H=el.clientHeight;if(!W||pts.length<2)return;const l=46,r=10,tp=10,b=22;const tA=pts[0].t,tB=pts[pts.length-1].t;const ymax=pts[pts.length-1].k*gEurKm*1.05;
       const X=t=>l+(t-tA)/(tB-tA||1)*(W-l-r),Y=v=>tp+(1-v/ymax)*(H-tp-b);

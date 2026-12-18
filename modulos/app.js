@@ -254,9 +254,7 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
     const grupos={};mov.forEach(x=>{const c=CATS.find(c=>c.id===x.categoria_id);if(c?.tipo==='gasto'){const k=c.grupo||c.nombre;grupos[k]=(grupos[k]||0)-x.importe}});
     const top=Object.entries(grupos).sort((a,b)=>b[1]-a[1]).slice(0,8);const tmax=top[0]?.[1]||1;
     const ult=Array.from({length:12},(_,k)=>{const d=new Date(st.anio,st.mes-12+k,1);const kk=d.getFullYear()*100+d.getMonth()+1;return {l:MES[d.getMonth()],v:RM[kk]?.g||0}});
-    $('#mExtra').innerHTML=`<div class="card"><h3>Gastos de los 12 meses hasta ${MESL[st.mes-1]}</h3><div class="fig" id="figMU"></div></div>
-     <div class="card"><h3>En qué se va ${kSel===kNow?'este mes':'en '+MESL[st.mes-1]}</h3>${top.map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><b>${eur(v)}</b></div><div class="bar acc" style="width:${(v/tmax*100).toFixed(1)}%"></div></div>`).join('')||'<p class="muted">No hay gastos apuntados.</p>'}</div>`;
-    bars($('#figMU'),ult,{color:'var(--acc)'})};
+    $('#mExtra').innerHTML=`<div class="card"><h3>En qué se va ${kSel===kNow?'este mes':'en '+MESL[st.mes-1]}</h3>${top.map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><b>${eur(v)}</b></div><div class="bar acc" style="width:${(v/tmax*100).toFixed(1)}%"></div></div>`).join('')||'<p class="muted">No hay gastos apuntados.</p>'}</div>`};
   const OPEN=st.mdesG=st.mdesG||{};
   const desglose=()=>{const el=$('#mDes');if(!st.mdes){el.innerHTML='';car.querySelectorAll('.mc-more').forEach(b=>b.textContent='Ver desglose por categorías ▾');return}
     car.querySelectorAll('.mc-more').forEach(b=>b.textContent=+b.dataset.des===st.anio*100+st.mes?'Ocultar desglose ▴':'Ver desglose por categorías ▾');

@@ -272,6 +272,11 @@ function xRellenaAnio(S,D,nueva){
   if(sb_&&D.saldos){const h=sb_.r+1;let cC=0,cS=0,cF=0;for(let c=1;c<=26;c++){const t=xNorm(S.text(h,c));if(t==='cuenta')cC=c;else if(t==='saldo')cS=c;else if(t==='a fecha')cF=c}
     if(cC&&cS)for(let n=h+1;n<=h+40;n++){const nm=xNorm(S.text(n,cC));if(!nm)continue;const s=D.saldos.find(x=>xNorm(x.nombre)===nm);
       if(s){S.num(n,cS,+s.saldo,S.style(n,cS));if(cF)S.num(n,cF,xSerial(D.hoy),S.style(n,cF));nSal++}}}
+  // bloque AHORROS TOTALES (Sabadell = Trade Republic desde mitad de 2026)
+  const at=D.saldos?S.find(/^AHORROS TOTALES$/i,[1]):null;
+  if(at){const AL=[[/ibercaja/,'ibercaja'],[/unicaja/,'unicaja'],[/efectivo/,'efectivo'],[/(sabadell|trade ?republic).*fer/,'trade republic fer'],[/(sabadell|trade ?republic).*marina/,'trade republic marina'],[/axa.*fer/,'axa fer'],[/axa.*marina/,'axa marina']];
+    for(let n=at.r+1;n<=at.r+20;n++){const l=xNorm(S.text(n,1));if(!l)continue;if(/^total/.test(l))break;const al=AL.find(([re])=>re.test(l));if(!al)continue;
+      const s=D.saldos.find(x=>xNorm(x.nombre)===al[1]);if(s){S.num(n,2,+s.saldo,S.style(n,2));nSal++}}}
   return {nCel,nMov,nSal,sinFila:[...sinFila]}}
 async function xGenera(b64,datos){
   const zip=await JSZip.loadAsync(b64,{base64:true});const P=new DOMParser(),X=new XMLSerializer();

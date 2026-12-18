@@ -378,14 +378,22 @@ async function nominas(){
   const byY={};rows.forEach(r=>{byY[r.anio]=(byY[r.anio]||0)+ +r.liquido});
   const nOk=rows.filter(r=>r.revisada).length;const nEs=rows.filter(r=>!r.revisada&&(r.notas||'').startsWith('Estimación')).length;
   const ys=Object.keys(byY).sort().slice(-12);
+  const todo=!!st.nTodo;
+  const ori=r=>r.revisada?'<span class="bOk">✓ PDF</span>':(r.notas||'').startsWith('Estimación')?'<span class="bEs" title="'+esc(r.notas)+'">estimada</span>':'<span class="bOr">orientativa</span>';
+  const colsB=[{label:'Mes',f:r=>`${MES[r.mes-1]} ${r.anio}`},{label:'Sueldo',n:1,h:1,f:r=>n2(r.sueldo)},{label:'Extra',n:1,h:1,f:r=>n2((+r.paga_extra||0)+(+r.paga_adicional||0))},{label:'Otros',n:1,h:1,f:r=>n2(r.otros)},
+     {label:'IRPF',n:1,f:r=>r.irpf_pct?n2(r.irpf_pct)+'%':''},{label:'Deducc.',n:1,h:1,f:r=>n2(r.deducciones)},{label:'Líquido',n:1,f:r=>`<b>${n2(r.liquido)}</b>`},{label:'Origen',f:ori}];
+  const CT=[['sueldo','Sueldo'],['complemento_destino','C. destino'],['complemento_especifico','C. específico'],['antiguedad','Antigüedad'],['formacion','Formación'],['paga_extra','Paga extra'],['paga_adicional','Paga adic.'],['otros','Otros abonos'],['abonos','Total abonos'],
+     ['muface','MUFACE'],['derechos_pasivos','D. pasivos'],['irpf','IRPF €'],['deduccion','Otra deducción'],['deducciones','Total deducc.']].filter(([k])=>rows.some(r=>+r[k]));
+  const colsT=[{label:'Mes',f:r=>`<b>${MES[r.mes-1]} ${r.anio}</b>`},{label:'IRPF',n:1,f:r=>r.irpf_pct?n2(r.irpf_pct)+'%':''},{label:'Líquido',n:1,f:r=>`<b>${n2(r.liquido)}</b>`},{label:'Origen',f:ori},
+     ...CT.map(([k,l])=>({label:l,n:1,f:r=>{const v=+r[k]?n2(r[k]):'';const d=k==='otros'?r.otros_detalle:k==='deduccion'?r.deduccion_detalle:null;return d&&v?`<span title="${esc(d)}">${v} ⓘ</span>`:v}}))];
   $('#hSub').textContent='Nóminas de '+p;
   $('#view').innerHTML=`<div class="tools"><div class="seg"><button class="${p==='Fer'?'on i':''}" id="nF">Fer</button><button class="${p==='Marina'?'on i':''}" id="nM">Marina</button></div><span style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn pri sm" style="cursor:pointer" title="Sube el PDF y se rellena sola">📄 PDF<input type="file" id="nPdf" accept="application/pdf" multiple hidden></label>${addBtn('✍️ A mano','Nueva nómina','nominas',F,nominas,{persona:p,anio:new Date().getFullYear(),mes:new Date().getMonth()+1})}</span></div>
    <div class="card"><h3>Líquido cobrado por año</h3><div class="fig" id="figN"></div></div>
    <p class="muted" style="margin:4px 2px 10px"><span class="bOk">✓ PDF</span> contrastada con la nómina en PDF (${nOk}) · <span class="bOr">orientativa</span> dato del Excel sin comprobar (${rows.length-nOk-nEs}) · <span class="bEs">estimada</span> calculada sin nómina (${nEs})</p>
-   <div class="card">${crudTable({table:'nominas',title:'nómina',rows,fields:F,reload:nominas,cols:[
-     {label:'Mes',f:r=>`${MES[r.mes-1]} ${r.anio}`},{label:'Sueldo',n:1,h:1,f:r=>n2(r.sueldo)},{label:'Extra',n:1,h:1,f:r=>n2((+r.paga_extra||0)+(+r.paga_adicional||0))},{label:'Otros',n:1,h:1,f:r=>n2(r.otros)},
-     {label:'IRPF',n:1,f:r=>r.irpf_pct?n2(r.irpf_pct)+'%':''},{label:'Deducc.',n:1,h:1,f:r=>n2(r.deducciones)},{label:'Líquido',n:1,f:r=>`<b>${n2(r.liquido)}</b>`},{label:'Origen',f:r=>r.revisada?'<span class="bOk">✓ PDF</span>':(r.notas||'').startsWith('Estimación')?'<span class="bEs" title="'+esc(r.notas)+'">estimada</span>':'<span class="bOr">orientativa</span>'}]})}</div>`;
+   <div class="card ${todo?'ntodo':''}"><div class="tools" style="margin:0 0 6px"><h3 style="margin:0">Nóminas mes a mes</h3><button class="btn sm ${todo?'on':''}" id="nTodo">${todo?'◂ Ocultar conceptos':'Ver todos los conceptos ▸'}</button></div>
+   ${crudTable({table:'nominas',title:'nómina',rows,fields:F,reload:nominas,cols:todo?colsT:colsB})}</div>`;
   bars($('#figN'),ys.map(k=>({l:"'"+k.slice(2),v:byY[k]})),{color:'var(--ok)'});
+  $('#nTodo').onclick=()=>{st.nTodo=!todo;save();nominas()};
   $('#nF').onclick=()=>{st.np='Fer';save();nominas()};$('#nM').onclick=()=>{st.np='Marina';save();nominas()};
   $('#nPdf').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length){toast('Leyendo '+fs.length+' PDF…');subirNominas(fs)}};
 }

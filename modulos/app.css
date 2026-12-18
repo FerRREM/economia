@@ -316,3 +316,5 @@ header.top #bOut{padding:3px 10px;font-size:12px;min-height:0;line-height:1.3;bo
 .ytabs{flex-wrap:nowrap;overflow-x:auto}.ytabs .btn{flex:0 0 auto}.yfer{border-style:dashed}.yfer.on2{background:rgba(0,0,0,.06)}
 
 .ntodo td,.ntodo th{white-space:nowrap}.ntodo td:first-child,.ntodo th:first-child{position:sticky;left:0;z-index:1;background:var(--card,#fff)}
+
+.xls{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.xls-b{display:flex;gap:8px;align-items:center;flex-wrap:wrap}

@@ -190,6 +190,154 @@ function revCard(v,kmAct){const r=revInfo(v,kmAct);if(!r)return '';const col=r.u
   return `<div class="card" style="border-left:5px solid ${col}"><h3>🔧 Próxima revisión${r.urg==='ya'?' · ¡toca ya!':r.urg==='pronto'?' · se acerca':''}</h3>
    <p style="margin:4px 0">${v.prox_rev_fecha?'<b>'+MESL[+v.prox_rev_fecha.slice(5,7)-1]+' de '+v.prox_rev_fecha.slice(0,4)+'</b>':''}${v.prox_rev_fecha&&v.prox_rev_km?' o ':''}${v.prox_rev_km?'<b>'+n2(v.prox_rev_km,0)+' km</b>':''}${v.prox_rev_fecha&&v.prox_rev_km?' (lo que llegue antes)':''}</p>
    <p class="muted" style="margin:4px 0">${esc(r.txt)}${kmAct!=null?' · ahora '+n2(kmAct,0)+' km':''}</p>${v.prox_rev_que?`<p style="margin:4px 0">${esc(v.prox_rev_que)}</p>`:''}</div>`}
+/* ---------- Descargar Excel: rellena la plantilla del usuario con los datos de la app ---------- */
+const XNS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const XRNS='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const xColN=s=>{let n=0;for(const ch of s)n=n*26+ch.charCodeAt(0)-64;return n};
+const xColL=n=>{let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=(n-m-1)/26}return s};
+const xRef=r=>{const m=/^([A-Z]+)(\d+)$/.exec(r);return {c:xColN(m[1]),r:+m[2]}};
+const xNorm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+const xSerial=f=>{const [y,m,d]=f.split('-').map(Number);return (Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5};
+const xNum=v=>String(Math.round(v*100)/100);
+function xSheet(doc,sst){
+  const sd=doc.getElementsByTagNameNS(XNS,'sheetData')[0];
+  const rows=new Map();for(const r of Array.from(sd.children))rows.set(+r.getAttribute('r'),r);
+  const S={doc,sd,rows,
+    row(n,create){let r=rows.get(n);if(r||!create)return r;r=doc.createElementNS(XNS,'row');r.setAttribute('r',n);
+      let nx=null;for(const [k,el] of rows)if(k>n&&(!nx||k<+nx.getAttribute('r')))nx=el;sd.insertBefore(r,nx);rows.set(n,r);return r},
+    cell(n,c,create,styleFrom){const r=S.row(n,create);if(!r)return null;const ref=xColL(c)+n;let nx=null;
+      for(const el of Array.from(r.children)){const cc=xRef(el.getAttribute('r')).c;if(cc===c)return el;if(cc>c){nx=el;break}}
+      if(!create)return null;const el=doc.createElementNS(XNS,'c');el.setAttribute('r',ref);
+      if(styleFrom!=null&&styleFrom!=='')el.setAttribute('s',styleFrom);r.removeAttribute('spans');r.insertBefore(el,nx);return el},
+    text(n,c){const el=S.cell(n,c);if(!el)return '';const t=el.getAttribute('t');
+      if(t==='s'){const v=el.getElementsByTagNameNS(XNS,'v')[0];return v?sst[+v.textContent]||'':''}
+      if(t==='inlineStr'){return Array.from(el.getElementsByTagNameNS(XNS,'t')).map(x=>x.textContent).join('')}
+      const v=el.getElementsByTagNameNS(XNS,'v')[0];return v?v.textContent:''},
+    style(n,c){const el=S.cell(n,c);return el?el.getAttribute('s'):null},
+    clear(el){if(!el)return;while(el.firstChild)el.removeChild(el.firstChild);el.removeAttribute('t')},
+    num(n,c,v,st){const el=S.cell(n,c,true,st);S.clear(el);const x=doc.createElementNS(XNS,'v');x.textContent=xNum(v);el.appendChild(x)},
+    fml(n,c,f,st){const el=S.cell(n,c,true,st);S.clear(el);const x=doc.createElementNS(XNS,'f');x.textContent=f.replace(/^=/,'');el.appendChild(x)},
+    str(n,c,s,st){const el=S.cell(n,c,true,st);S.clear(el);el.setAttribute('t','inlineStr');const is=doc.createElementNS(XNS,'is'),t=doc.createElementNS(XNS,'t');
+      t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');t.textContent=s;is.appendChild(t);el.appendChild(is)},
+    maxRow(){return Math.max(0,...rows.keys())},
+    find(re,cols){for(const [n] of [...rows].sort((a,b)=>a[0]-b[0]))for(const c of cols)if(re.test(S.text(n,c)))return {r:n,c};return null}};
+  return S}
+/* Rellena una hoja de año. D: {anio, mesHasta, movs:[{fecha,importe,categoria_id,cuenta_id,nota}], cats, ctas, saldos, hoy} */
+function xRellenaAnio(S,D,nueva){
+  const A=n=>xNorm(S.text(n,1));const max=S.maxRow();
+  let hdr=0,totG=0,ing=0,totI=0,ahF=0;
+  for(let n=1;n<=Math.min(max,200);n++){const a=A(n);
+    if(!hdr&&/^gastos/.test(a)&&xNorm(S.text(n,2))==='ene')hdr=n;
+    else if(hdr&&!totG&&/^total gastos/.test(a))totG=n;
+    else if(totG&&!ing&&/^ingresos/.test(a))ing=n;
+    else if(ing&&!totI&&/^total ingresos/.test(a))totI=n;
+    else if(/^ahorro final de mes/.test(a))ahF=n}
+  if(!hdr||!totG)throw new Error('No encuentro la tabla de GASTOS en la hoja '+D.anio);
+  if(nueva){S.str(hdr,1,'GASTOS '+D.anio,S.style(hdr,1));
+    const lim=[[hdr+1,totG-1],[ing+1,(totI||ing+1)-1]];if(ahF)lim.push([ahF,ahF]);
+    for(const [a,b] of lim)for(let n=a;n<=b;n++)for(let c=2;c<=13;c++){const el=S.cell(n,c);if(el)S.clear(el)}}
+  // filas por categoría
+  const filas={gasto:[],ingreso:[]};
+  for(let n=hdr+1;n<totG;n++)filas.gasto.push([n,A(n)]);
+  if(ing&&totI)for(let n=ing+1;n<totI;n++)filas.ingreso.push([n,A(n)]);
+  const filaDe={};
+  for(const c of D.cats){if(!c.excel_fila||!filas[c.tipo])continue;const l=xNorm(c.excel_fila);
+    const f=filas[c.tipo].find(([,a])=>a===l)||filas[c.tipo].find(([,a])=>a.startsWith(l));if(f)filaDe[c.id]=f[0]}
+  const celdas={};const sinFila=new Set();
+  for(const m of D.movs){const c=D.catById[m.categoria_id];if(!c||(c.tipo!=='gasto'&&c.tipo!=='ingreso'))continue;
+    const n=filaDe[c.id];if(!n){sinFila.add(c.nombre);continue}const mes=+m.fecha.slice(5,7);if(mes>D.mesHasta)continue;
+    const k=n+'|'+mes;(celdas[k]=celdas[k]||[]).push(c.tipo==='gasto'?-m.importe:+m.importe)}
+  let nCel=0;
+  for(const [k,vs] of Object.entries(celdas)){const [n,mes]=k.split('|').map(Number);const st=S.style(n,mes+1)??S.style(n,2);
+    if(vs.length===1)S.num(n,mes+1,vs[0],st);else S.fml(n,mes+1,'='+vs.map(xNum).join('+').replace(/\+-/g,'-'),st);nCel++}
+  // movimientos
+  const mv=S.find(/^MOVIMIENTOS$/i,[1]);let nMov=0;
+  if(mv){const h=mv.r+1;const col={};for(let c=1;c<=20;c++){const t=xNorm(S.text(h,c));
+      const k=t==='fecha'?'f':/^cuenta/.test(t)?'cu':/ingreso o gasto|^tipo$/.test(t)?'t':t==='cantidad'||t==='importe'?'i':t==='concepto'||t==='categoria'?'ca':t==='nota'?'no':null;
+      if(k&&!col[k])col[k]=c;if(t==='saldos de cuentas'||t==='cuenta'&&col.cu&&col.cu!==c)break}
+    const cs=Object.values(col);const st={};for(const c of cs)st[c]=S.style(h+1,c);
+    const stTot=S.style(h+1,col.t||2);
+    for(let n=h+1;n<=S.maxRow();n++)for(const c of cs){const el=S.cell(n,c);if(el)S.clear(el)}
+    const L=D.movs.filter(m=>{const c=D.catById[m.categoria_id];return c&&(c.tipo==='gasto'||c.tipo==='ingreso')&&c.id!==52}).sort((a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:a.id-b.id);
+    let n=h+1;for(const m of L){const c=D.catById[m.categoria_id];
+      if(col.f)S.num(n,col.f,xSerial(m.fecha),st[col.f]);if(col.t)S.str(n,col.t,c.tipo==='ingreso'?'Ingreso':'Gasto',st[col.t]);
+      if(col.i)S.num(n,col.i,Math.abs(+m.importe)*(c.tipo==='ingreso'&&+m.importe<0||c.tipo==='gasto'&&+m.importe>0?-1:1),st[col.i]);
+      if(col.cu)S.str(n,col.cu,(D.ctaById[m.cuenta_id]||{}).nombre||'',st[col.cu]);if(col.ca)S.str(n,col.ca,c.nombre,st[col.ca]);
+      if(col.no&&m.nota)S.str(n,col.no,m.nota,st[col.no]);n++}
+    nMov=L.length;const last=n-1;
+    if(col.t&&col.i&&last>h){S.str(n+1,col.t,'Total gastos',stTot);S.fml(n+1,col.i,`SUMIF(${xColL(col.t)}${h+1}:${xColL(col.t)}${last},"Gasto",${xColL(col.i)}${h+1}:${xColL(col.i)}${last})`,st[col.i]);
+      S.str(n+2,col.t,'Total ingresos',stTot);S.fml(n+2,col.i,`SUMIF(${xColL(col.t)}${h+1}:${xColL(col.t)}${last},"Ingreso",${xColL(col.i)}${h+1}:${xColL(col.i)}${last})`,st[col.i])}}
+  // saldos
+  let nSal=0;const sb_=S.find(/^SALDOS DE CUENTAS$/i,Array.from({length:20},(_,i)=>i+1));
+  if(sb_&&D.saldos){const h=sb_.r+1;let cC=0,cS=0,cF=0;for(let c=1;c<=26;c++){const t=xNorm(S.text(h,c));if(t==='cuenta')cC=c;else if(t==='saldo')cS=c;else if(t==='a fecha')cF=c}
+    if(cC&&cS)for(let n=h+1;n<=h+40;n++){const nm=xNorm(S.text(n,cC));if(!nm)continue;const s=D.saldos.find(x=>xNorm(x.nombre)===nm);
+      if(s){S.num(n,cS,+s.saldo,S.style(n,cS));if(cF)S.num(n,cF,xSerial(D.hoy),S.style(n,cF));nSal++}}}
+  return {nCel,nMov,nSal,sinFila:[...sinFila]}}
+async function xGenera(b64,datos){
+  const zip=await JSZip.loadAsync(b64,{base64:true});const P=new DOMParser(),X=new XMLSerializer();
+  const rd=async p=>P.parseFromString(await zip.file(p).async('string'),'application/xml');const wr=(p,d)=>zip.file(p,X.serializeToString(d));
+  const sstF=zip.file('xl/sharedStrings.xml');const sst=[];
+  if(sstF){const d=P.parseFromString(await sstF.async('string'),'application/xml');for(const si of Array.from(d.getElementsByTagNameNS(XNS,'si')))sst.push(Array.from(si.getElementsByTagNameNS(XNS,'t')).map(t=>t.textContent).join(''))}
+  const wb=await rd('xl/workbook.xml'),rels=await rd('xl/_rels/workbook.xml.rels'),ct=await rd('[Content_Types].xml');
+  const RL=Array.from(rels.documentElement.children);const tgt=id=>{const r=RL.find(x=>x.getAttribute('Id')===id);let t=r.getAttribute('Target');return t.startsWith('/')?t.slice(1):'xl/'+t};
+  const sheetsEl=wb.getElementsByTagNameNS(XNS,'sheets')[0];
+  const hojas=()=>Array.from(sheetsEl.children).map(s=>({el:s,name:s.getAttribute('name'),path:tgt(s.getAttributeNS(XRNS,'id'))}));
+  const res=[];const hoy=datos.hoy,yH=+hoy.slice(0,4);
+  for(const Y of datos.anios){
+    let h=hojas().find(s=>s.name===String(Y)),nueva=false;
+    if(!h){if(Y!==yH)continue;const src=hojas().find(s=>s.name===String(Y-1))||hojas().find(s=>/^\d{4}$/.test(s.name));if(!src)continue;
+      let xml=await zip.file(src.path).async('string');
+      xml=xml.replace(/<(drawing|legacyDrawing|legacyDrawingHF|picture|tableParts|oleObjects|controls)\b[^>]*?(\/>|>[\s\S]*?<\/\1>)/g,'').replace(/<hyperlinks>[\s\S]*?<\/hyperlinks>/g,'').replace(/<dimension [^>]*\/>/,'');
+      const nums=Object.keys(zip.files).map(f=>/^xl\/worksheets\/sheet(\d+)\.xml$/.exec(f)).filter(Boolean).map(m=>+m[1]);const N=Math.max(0,...nums)+1;
+      const path=`xl/worksheets/sheet${N}.xml`;zip.file(path,xml);
+      const rid='rIdX'+N;const rel=rels.createElementNS(rels.documentElement.namespaceURI,'Relationship');rel.setAttribute('Id',rid);
+      rel.setAttribute('Type','http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet');rel.setAttribute('Target',`worksheets/sheet${N}.xml`);rels.documentElement.appendChild(rel);RL.push(rel);
+      const ov=ct.createElementNS(ct.documentElement.namespaceURI,'Override');ov.setAttribute('PartName','/'+path);ov.setAttribute('ContentType','application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml');ct.documentElement.appendChild(ov);
+      const sid=Math.max(0,...Array.from(sheetsEl.children).map(s=>+s.getAttribute('sheetId')))+1;
+      const se=wb.createElementNS(XNS,'sheet');se.setAttribute('name',String(Y));se.setAttribute('sheetId',sid);se.setAttributeNS(XRNS,'r:id',rid);
+      sheetsEl.insertBefore(se,sheetsEl.firstElementChild);
+      for(const dn of Array.from(wb.getElementsByTagNameNS(XNS,'definedName')))if(dn.hasAttribute('localSheetId'))dn.setAttribute('localSheetId',+dn.getAttribute('localSheetId')+1);
+      for(const bv of Array.from(wb.getElementsByTagNameNS(XNS,'workbookView'))){bv.setAttribute('activeTab','0');bv.removeAttribute('firstSheet')}
+      for(const s of hojas()){if(s.path===path)continue;const f=zip.file(s.path);if(!f)continue;const t=await f.async('string');if(/tabSelected="1"/.test(t))zip.file(s.path,t.replace(/ tabSelected="1"/g,''))}
+      h=hojas().find(s=>s.name===String(Y));nueva=true}
+    const doc=P.parseFromString(await zip.file(h.path).async('string'),'application/xml');const S=xSheet(doc,sst);
+    if(nueva){const sv=doc.getElementsByTagNameNS(XNS,'sheetView')[0];if(sv)sv.setAttribute('tabSelected','1')}
+    const r=xRellenaAnio(S,{...datos,anio:Y,mesHasta:Y<yH?12:+hoy.slice(5,7),movs:datos.movs.filter(m=>m.fecha.startsWith(Y+'-')),saldos:Y===yH?datos.saldos:null},nueva);
+    const dim=doc.getElementsByTagNameNS(XNS,'dimension')[0];if(dim)dim.parentNode.removeChild(dim);
+    wr(h.path,doc);res.push({anio:Y,nueva,...r})}
+  // recálculo al abrir y sin calcChain
+  let cp=wb.getElementsByTagNameNS(XNS,'calcPr')[0];if(!cp){cp=wb.createElementNS(XNS,'calcPr');wb.documentElement.appendChild(cp)}cp.setAttribute('fullCalcOnLoad','1');
+  if(zip.file('xl/calcChain.xml')){zip.remove('xl/calcChain.xml');for(const r of Array.from(rels.documentElement.children))if(/calcChain/.test(r.getAttribute('Target')))r.parentNode.removeChild(r);
+    for(const o of Array.from(ct.documentElement.children))if(/calcChain/.test(o.getAttribute('PartName')||''))o.parentNode.removeChild(o)}
+  wr('xl/workbook.xml',wb);wr('xl/_rels/workbook.xml.rels',rels);wr('[Content_Types].xml',ct);
+  const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  return {blob,res}}
+
+
+let JSZIP_OK=null;
+function cargaJsZip(){if(window.JSZip)return Promise.resolve();if(JSZIP_OK)return JSZIP_OK;JSZIP_OK=new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';s.onload=ok;s.onerror=()=>{JSZIP_OK=null;ko(new Error('No se pudo cargar el generador de Excel (¿sin conexión?)'))};document.head.appendChild(s)});return JSZIP_OK}
+async function descargaExcel(btn){
+  const t0=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='⏳ Preparando Excel…'}
+  try{await cargaJsZip();
+    const pl=(await q(sb.from('app_plantillas').select('nombre,archivo_b64').order('id',{ascending:false}).limit(1)))[0];
+    if(!pl)throw new Error('Primero sube tu Excel como plantilla (botón «Cambiar plantilla»).');
+    const hoy=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10),yH=+hoy.slice(0,4);
+    const anios=[];for(let y=2026;y<=yH;y++)anios.push(y);
+    const [movs,sal]=await Promise.all([all('movimientos',b=>b.gte('fecha','2026-01-01').lte('fecha',hoy).order('id')),q(sb.from('v_saldos').select('*'))]);
+    const D={hoy,anios,movs,cats:CATS,ctas:CTAS,saldos:sal,catById:Object.fromEntries(CATS.map(c=>[c.id,c])),ctaById:Object.fromEntries(CTAS.map(c=>[c.id,c]))};
+    const {blob,res}=await xGenera(pl.archivo_b64,D);
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`ECONO_${hoy}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
+    const nv=res.filter(r=>r.nueva).map(r=>r.anio);const sf=[...new Set(res.flatMap(r=>r.sinFila))];
+    toast(`✅ Excel descargado · ${res.reduce((a,r)=>a+r.nMov,0)} movimientos`+(nv.length?` · hoja ${nv.join(', ')} creada`:'')+(sf.length?` · sin fila en el Excel: ${sf.join(', ')}`:''))}
+  catch(e){alert('No se pudo generar el Excel: '+(e.message||e))}
+  finally{if(btn){btn.disabled=false;btn.textContent=t0}}}
+async function subePlantilla(file){
+  if(!/\.xlsx$/i.test(file.name))return alert('Tiene que ser un archivo .xlsx');
+  const b64=await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=ko;r.readAsDataURL(file)});
+  await q(sb.from('app_plantillas').insert({nombre:file.name,archivo_b64:b64,tam:file.size}));
+  const old=await q(sb.from('app_plantillas').select('id').order('id',{ascending:false}).range(3,50));if(old.length)await q(sb.from('app_plantillas').delete().in('id',old.map(o=>o.id)));
+  toast('✅ Plantilla actualizada: '+file.name)}
+
 async function inicio(){
   const y=new Date().getFullYear(),m=new Date().getMonth()+1;
   const ini=`${y}-${String(m).padStart(2,'0')}-01`;
@@ -213,13 +361,15 @@ async function inicio(){
   const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
   const inst=standalone||st.noInst?'':`<div class="card" id="cInst" style="border-left:5px solid var(--acc)"><div class="tools" style="margin:0"><div><b>📲 Instala la app en el móvil</b><div class="muted" id="tInst">${ios?'En el iPhone: toca el botón Compartir (el cuadrado con la flecha) y luego «Añadir a pantalla de inicio».':window.__bip?'Se abrirá a pantalla completa, sin la barra de direcciones.':'En Chrome: menú ⋮ → «Instalar aplicación» o «Añadir a pantalla de inicio».'}</div></div>
     <div style="display:flex;gap:6px">${!ios?`<button class="btn pri sm" id="bInst" ${window.__bip?'':'hidden'}>Instalar</button>`:''}<button class="btn sm" id="bNoInst">✕</button></div></div></div>`;
+  const xlsCard=`<div class="card xls"><div><b>📊 Excel ECONO</b><div class="muted">Tu Excel con todos los datos de la app a día de hoy</div></div><div class="xls-b"><button class="btn pri" id="bXls">⬇️ Descargar Excel</button><label class="btn sm ghost" style="cursor:pointer">Cambiar plantilla<input type="file" id="fXls" accept=".xlsx" hidden></label></div></div>`;
   const accesos=`<div class="accesos">${NAV.filter(n=>n[0]!=='inicio').map(([k,ic,t])=>`<a class="acc-t" href="#${k}"><span class="acc-i">${ic}</span><span>${esc(t)}</span></a>`).join('')}</div>`;
-  $('#view').innerHTML=`${inst}${avis}${accesos}<div class="grid">
+  $('#view').innerHTML=`${inst}${avis}${accesos}${xlsCard}<div class="grid">
     <div class="card kpi"><small>Gastado este mes</small><div class="fig-n neg">${eur(g)}</div><small>Media últimos 12 meses: ${eur(mediaG)}</small></div>
     <div class="card kpi"><small>Ingresos este mes</small><div class="fig-n pos">${eur(i)}</div><small>&nbsp;</small></div>
     <div class="card kpi"><small>Ahorro del mes</small><div class="fig-n ${i-g>=0?'pos':'neg'}">${eur(i-g)}</div><small>${g>mediaG&&mediaG?'Vas por encima de tu media':'Por debajo de tu media'}</small></div></div>
     <div class="card"><h3>Gastos de los últimos 12 meses</h3><div class="fig" id="figU"></div></div>
     <div class="card"><h3>En qué se va este mes</h3>${top.map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><b>${eur(v)}</b></div><div class="bar acc" style="width:${(v/tmax*100).toFixed(1)}%"></div></div>`).join('')||'<p class="muted">Aún no hay gastos este mes.</p>'}</div>`;
+  $('#bXls').onclick=e=>descargaExcel(e.currentTarget);$('#fXls').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)subePlantilla(f)};
   document.querySelectorAll('[data-cv]').forEach(a=>a.onclick=()=>{st.cv=+a.dataset.cv;save()});{const bi=$('#bInst'),bn=$('#bNoInst');if(bn)bn.onclick=()=>{st.noInst=1;save();$('#cInst').remove()};
     const show=()=>{if(bi&&window.__bip){bi.hidden=false;$('#tInst').textContent='Se abrirá a pantalla completa, sin la barra de direcciones.'}};show();window.addEventListener('bip',show,{once:true});
     if(bi)bi.onclick=async()=>{const e=window.__bip;if(!e)return;e.prompt();const r=await e.userChoice;window.__bip=null;if(r.outcome==='accepted')$('#cInst').remove()}}bars($('#figU'),ult,{color:'var(--acc)'});

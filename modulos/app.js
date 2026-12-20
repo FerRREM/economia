@@ -856,8 +856,7 @@ async function luz(){
   $('#view').innerHTML=`<div class="seg" style="margin-bottom:10px">${['Rivas','Quintanar','Leganés'].map(k=>`<button class="${k===c?'on i':''}" data-c="${k}">${k}</button>`).join('')}</div>
    <div class="tabs">${years.map(v=>`<button class="btn sm ${v===y?'on':''}" data-y="${v}">${v}</button>`).join('')}<button class="btn sm ${y==='todos'?'on':''}" data-y="todos">Todos</button></div>
    <div class="grid">
-     <div class="card kpi"><small>${y==='todos'?'Total histórico':'Gastado en '+y}</small><div class="fig-n">${eur(tot)}</div><small>${sf.length} facturas${dias?' · '+eur(tot/dias*30)+' cada 30 días':''}</small></div>
-     <div class="card kpi"><small>Consumo</small><div class="fig-n">${n2(kw,0)} kWh</div><small>${kw?n2(tot/kw,3)+' €/kWh de media (todo incluido)':''}</small></div>
+     <div class="card kpi lzk"><b>${y==='todos'?'Todos los años':'Año '+y}</b><div class="lzk-r"><div><small>Gastado</small><div class="fig-n">${eur(tot)}</div></div><div><small>Consumo</small><div class="fig-n">${n2(kw,0)} kWh</div></div></div></div>
      ${c==='Rivas'&&(evK||evA)?`<div class="card kpi"><small>🚗 Coche eléctrico (carga en valle)</small><div class="fig-n">${eur(evC||evA)}</div><small>${evK?n2(evK,0)+' kWh · calculado con el precio valle':''}${evA?' · tu aproximado: '+eur(evA):''}${tot&&evC?' · '+n2(evC/tot*100,0)+' % de la luz':''}</small></div>`:''}
    </div>
    <div class="card"><h3>${y==='todos'?'Gasto por año':'Facturas de '+y}</h3><div class="fig" id="figL"></div></div>

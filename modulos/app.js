@@ -387,15 +387,16 @@ async function movs(){
     R.forEach(r=>{const k=r.anio*100+r.mes;m[k]=m[k]||{i:0,g:0};m[k][r.tipo==='gasto'?'g':'i']+= +r.importe});var RM=m}
 const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
   const keys=[];{let y=now.getFullYear(),mm=now.getMonth()+1;for(let n=0;n<36;n++){keys.unshift(y*100+mm);mm--;if(mm<1){mm=12;y--}}}
+  {const fut=Object.keys(RM).map(Number).filter(k=>k>kNow&&(RM[k].i||RM[k].g)).sort((a,b)=>a-b);if(fut.length){let k=kNow;const fin=fut[fut.length-1];while(k<fin){let y=Math.floor(k/100),mm=k%100+1;if(mm>12){mm=1;y++}k=y*100+mm;keys.push(k)}}}
   const prevK=(k,n)=>{let y=Math.floor(k/100),mm=k%100-n;while(mm<1){mm+=12;y--}return y*100+mm};
   const media=k=>{const ks=[];for(let n=1;n<=12;n++){const p=prevK(k,n);if(RM[p])ks.push(RM[p])}if(!ks.length)return null;const L=ks.length;const i=ks.reduce((a,b)=>a+b.i,0)/L,g=ks.reduce((a,b)=>a+b.g,0)/L;return{i,g,a:i-g,n:L}};
   const card=k=>{const d=RM[k]||{i:0,g:0},a=d.i-d.g,mm=k%100,y=Math.floor(k/100),M=media(k),cur=k===kNow;
     const pct=d.i?Math.round(a/d.i*100):null;
-    return `<div class="mc" data-k="${k}"><div class="mc-h"><b>${MESL[mm-1]} ${y}</b>${cur?'<span class="mc-tag">hasta hoy</span>':''}</div>
+    return `<div class="mc" data-k="${k}"><div class="mc-h"><b>${MESL[mm-1]} ${y}</b>${cur?'<span class="mc-tag">hasta hoy</span>':k>kNow?'<span class="mc-tag">próximo</span>':''}</div>
      <div class="mc-r ing"><span>Ingresos</span><b>${eur(d.i)}</b></div><div class="mc-r gas"><span>Gastos</span><b>${eur(d.g)}</b></div>
      <div class="mc-r aho"><span>Ahorro${pct!=null?` <small>(${pct} %)</small>`:''}</span><b>${eur(a)}</b></div>
      ${M?`<div class="mc-m"><div class="mc-mt">Media de los ${M.n} meses anteriores</div><div class="mc-mg"><span class="ing">${eur(M.i)}</span><span class="gas">${eur(M.g)}</span><span class="aho">${eur(M.a)}</span></div>
-       <div class="mc-cmp">${cur?'Llevas':'Fue'} ${a>=M.a?'<b class="ing">'+eur(a-M.a)+' más</b>':'<b class="gas">'+eur(M.a-a)+' menos</b>'} de ahorro que la media</div></div>`:''}
+       <div class="mc-cmp">${cur||k>kNow?'Llevas':'Fue'} ${a>=M.a?'<b class="ing">'+eur(a-M.a)+' más</b>':'<b class="gas">'+eur(M.a-a)+' menos</b>'} de ahorro que la media</div></div>`:''}
      <button class="mc-more" data-des="${k}">Ver desglose por categorías ▾</button></div>`};
   const selK=st.anio*100+st.mes;
   $('#view').innerHTML=`<div class="card sav" id="mSav"><div class="sav-h"><span>Ahorro total</span><b class="muted">…</b></div></div><div class="mcar-w"><div class="mcar" id="mCar"><div class="mc-sp"></div>${keys.map(card).join('')}<div class="mc-sp"></div></div><div class="muted mcar-hint">← desliza para ver meses anteriores</div></div>

@@ -51,9 +51,10 @@ function addBtn(label,title,table,fields,reload,defaults={}){
   return `<button class="btn pri sm" id="${id}">${esc(label)}</button>`;
 }
 /* ---------- gráfico de barras simple ---------- */
-function bars(el,data,{fmt=eur,color='var(--sky)'}={}){
+function bars(el,data,{fmt=eur,color='var(--sky)',dentro=false}={}){
   const draw=()=>{const W=el.clientWidth,H=el.clientHeight;if(!W)return;const max=Math.max(1,...data.map(d=>Math.abs(d.v)));const bw=W/data.length;
     el.innerHTML=`<svg viewBox="0 0 ${W} ${H}">${data.map((d,i)=>{const h=(Math.abs(d.v)/max)*(H-34);return `<rect x="${i*bw+bw*.15}" y="${H-18-h}" width="${bw*.7}" height="${h}" rx="3" fill="${d.c||color}"><title>${esc(d.l)}: ${esc(fmt(d.v))}</title></rect>
+      ${dentro&&h>40&&bw>12?(()=>{const x=i*bw+bw/2,y=H-18-h/2,t=Math.round(d.v).toLocaleString('es-ES');const fs=Math.min(13,bw*.55);return `<text x="${x}" y="${y}" font-size="${fs}" font-weight="600" text-anchor="middle" dominant-baseline="central" fill="#fff" transform="rotate(-90 ${x} ${y})">${t}</text>`})():''}
       ${W/data.length>26?`<text x="${i*bw+bw/2}" y="${H-4}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".7">${esc(d.l)}</text>`:''}`}).join('')}</svg>`};
   const ro=new ResizeObserver(draw);ro.observe(el);draw();
 }
@@ -545,7 +546,7 @@ async function nominas(){
    <p class="muted" style="margin:4px 2px 10px"><span class="bOk">✓ PDF</span> contrastada con la nómina en PDF (${nOk}) · <span class="bOr">orientativa</span> dato del Excel sin comprobar (${rows.length-nOk-nEs}) · <span class="bEs">estimada</span> calculada sin nómina (${nEs})</p>
    <div class="card ${todo?'ntodo':''}"><div class="tools" style="margin:0 0 6px"><h3 style="margin:0">Nóminas mes a mes</h3><button class="btn sm ${todo?'on':''}" id="nTodo">${todo?'◂ Ocultar conceptos':'Ver todos los conceptos ▸'}</button></div>
    ${crudTable({table:'nominas',title:'nómina',rows,fields:F,reload:nominas,cols:todo?colsT:colsB})}</div>`;
-  bars($('#figN'),ys.map(k=>({l:"'"+k.slice(2),v:byY[k]})),{color:'var(--ok)'});
+  bars($('#figN'),ys.map(k=>({l:"'"+k.slice(2),v:byY[k]})),{color:'var(--ok)',dentro:true});
   $('#nTodo').onclick=()=>{st.nTodo=!todo;save();nominas()};
   $('#nF').onclick=()=>{st.np='Fer';save();nominas()};$('#nM').onclick=()=>{st.np='Marina';save();nominas()};
   $('#nPdf').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length){toast('Leyendo '+fs.length+' PDF…');subirNominas(fs)}};

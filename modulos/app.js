@@ -51,10 +51,10 @@ function addBtn(label,title,table,fields,reload,defaults={}){
   return `<button class="btn pri sm" id="${id}">${esc(label)}</button>`;
 }
 /* ---------- gráfico de barras simple ---------- */
-function bars(el,data,{fmt=eur,color='var(--sky)',dentro=false}={}){
+function bars(el,data,{fmt=eur,color='var(--sky)',dentro=false,suf=''}={}){
   const draw=()=>{const W=el.clientWidth,H=el.clientHeight;if(!W)return;const max=Math.max(1,...data.map(d=>Math.abs(d.v)));const bw=W/data.length;
     el.innerHTML=`<svg viewBox="0 0 ${W} ${H}">${data.map((d,i)=>{const h=(Math.abs(d.v)/max)*(H-34);return `<rect x="${i*bw+bw*.15}" y="${H-18-h}" width="${bw*.7}" height="${h}" rx="3" fill="${d.c||color}"><title>${esc(d.l)}: ${esc(fmt(d.v))}</title></rect>
-      ${dentro&&h>40&&bw>12?(()=>{const x=i*bw+bw/2,y=H-18-h/2,fs=Math.min(13,bw*.55),n=Math.round(d.v).toLocaleString('es-ES'),c=(d.y?d.y+' – ':'')+n,t=c.length*fs*.62<h-8?c:n;return `<text x="${x}" y="${y}" font-size="${fs}" font-weight="600" text-anchor="middle" dominant-baseline="central" fill="#fff" transform="rotate(-90 ${x} ${y})">${t}</text>`})():''}
+      ${dentro&&h>40&&bw>12?(()=>{const ab=dentro==='abajo',x=i*bw+bw/2,y=ab?H-22:H-18-h/2,fs=Math.min(13,bw*.55),n=Math.round(d.v).toLocaleString('es-ES')+suf,c=(d.y?d.y+' – ':'')+n,t=c.length*fs*.62<h-8?c:n;return `<text x="${x}" y="${y}" font-size="${fs}" font-weight="600" text-anchor="${ab?'start':'middle'}" dominant-baseline="central" fill="#fff" transform="rotate(-90 ${x} ${y})">${esc(t)}</text>`})():''}
       ${W/data.length>26?`<text x="${i*bw+bw/2}" y="${H-4}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".7">${esc(d.l)}</text>`:''}`}).join('')}</svg>`};
   const ro=new ResizeObserver(draw);ro.observe(el);draw();
 }
@@ -862,8 +862,8 @@ async function luz(){
    <div class="tools"><span class="muted">Toca una factura para ver todos los datos</span>${pdfBtn('lzPdf','Subir factura (PDF)')+addBtn('+ A mano','Nueva factura de luz · '+c,'facturas_luz',F,luz,{casa:c,anio:new Date().getFullYear(),potencia_kw:3.45})}</div>
    <div id="lzl">${sel.map(card).join('')||'<p class="muted">No hay facturas.</p>'}</div>`;
   {const ip=$('#lzPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirLuz(fs,F)}}
-  if(y==='todos') bars($('#figL'),Object.keys(byY).sort().map(k=>({l:"'"+String(k).slice(2),v:byY[k].t})));
-  else bars($('#figL'),sf.slice().reverse().map(r=>({l:(r.periodo||'').slice(0,5),v:+r.total||0})));
+  if(y==='todos') bars($('#figL'),Object.keys(byY).sort().map(k=>({l:"'"+String(k).slice(2),y:String(k),v:byY[k].t})),{dentro:'abajo',suf:' €'});
+  else bars($('#figL'),sf.slice().reverse().map(r=>{const f=r.fecha_fin||r.fecha_inicio;return {l:(r.periodo||'').slice(0,5),y:f?MES[+f.slice(5,7)-1]+' '+f.slice(2,4):'',v:+r.total||0}}),{dentro:'abajo',suf:' €'});
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{st.lc=b.dataset.c;save();luz()});
   document.querySelectorAll('[data-y]').forEach(b=>b.onclick=()=>{st['ly_'+c]=b.dataset.y==='todos'?'todos':+b.dataset.y;save();luz()});
   $('#lzl').onclick=e=>{const ed=e.target.closest('[data-ed]');if(ed){const r=all.find(x=>x.id==ed.dataset.ed);

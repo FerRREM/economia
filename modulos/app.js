@@ -368,10 +368,7 @@ async function inicio(){
     <div style="display:flex;gap:6px">${!ios?`<button class="btn pri sm" id="bInst" ${window.__bip?'':'hidden'}>Instalar</button>`:''}<button class="btn sm" id="bNoInst">✕</button></div></div></div>`;
   const xlsCard=`<div class="card xls"><div><b>📊 Excel ECONO</b><div class="muted">Tu Excel con todos los datos de la app a día de hoy</div></div><div class="xls-b"><button class="btn pri" id="bXls">⬇️ Descargar Excel</button><label class="btn sm ghost" style="cursor:pointer">Cambiar plantilla<input type="file" id="fXls" accept=".xlsx" hidden></label></div></div>`;
   const accesos=`<div class="accesos">${NAV.filter(n=>n[0]!=='inicio').map(([k,ic,t])=>`<a class="acc-t" href="#${k}"><span class="acc-i">${ic}</span><span>${esc(t)}</span></a>`).join('')}</div>`;
-  $('#view').innerHTML=`${inst}${avis}${accesos}${xlsCard}<div class="grid">
-    <div class="card kpi"><small>Gastado este mes</small><div class="fig-n neg">${eur(g)}</div><small>Media últimos 12 meses: ${eur(mediaG)}</small></div>
-    <div class="card kpi"><small>Ingresos este mes</small><div class="fig-n pos">${eur(i)}</div><small>&nbsp;</small></div>
-    <div class="card kpi"><small>Ahorro del mes</small><div class="fig-n ${i-g>=0?'pos':'neg'}">${eur(i-g)}</div><small>${g>mediaG&&mediaG?'Vas por encima de tu media':'Por debajo de tu media'}</small></div></div>
+  $('#view').innerHTML=`${inst}${avis}${accesos}${xlsCard}
     <div class="card"><h3>Gastos de los últimos 12 meses</h3><div class="fig" id="figU"></div></div>
     <div class="card"><h3>En qué se va este mes</h3>${top.map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><b>${eur(v)}</b></div><div class="bar acc" style="width:${(v/tmax*100).toFixed(1)}%"></div></div>`).join('')||'<p class="muted">Aún no hay gastos este mes.</p>'}</div>`;
   $('#bXls').onclick=e=>descargaExcel(e.currentTarget);$('#fXls').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)subePlantilla(f)};
@@ -399,7 +396,7 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
        <div class="mc-cmp">${cur||k>kNow?'Llevas':'Fue'} ${a>=M.a?'<b class="ing">'+eur(a-M.a)+' más</b>':'<b class="gas">'+eur(M.a-a)+' menos</b>'} de ahorro que la media</div></div>`:''}
      <button class="mc-more" data-des="${k}">Ver desglose por categorías ▾</button></div>`};
   const selK=st.anio*100+st.mes;
-  $('#view').innerHTML=`<div class="card sav" id="mSav"><div class="sav-h"><span>Ahorro total</span><b class="muted">…</b></div></div><div class="mcar-w"><div class="mcar" id="mCar"><div class="mc-sp"></div>${keys.map(card).join('')}<div class="mc-sp"></div></div><div class="muted mcar-hint">← desliza para ver meses anteriores</div></div>
+  $('#view').innerHTML=`<div class="card sav" id="mSav"><div class="sav-h"><span>Ahorro total</span><b class="muted">…</b></div></div><div class="mcar-w"><div class="mcar" id="mCar"><div class="mc-sp"></div>${keys.map(card).join('')}<div class="mc-sp"></div></div></div>
     <div id="mDes"></div><div id="mExtra"></div>
     <div class="tools"><select id="mCat"><option value="">Todas las categorías</option>${CATS.map(c=>`<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</select><input id="mBus" placeholder="Buscar en notas o categoría"></div>
     <div class="card list" id="mLst"></div>`;
@@ -445,7 +442,7 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
   q(sb.from('v_saldos').select('*')).then(S=>{S=S.filter(x=>x.activa!==false&&(+x.saldo||x.ultimo));const tot=S.reduce((a,b)=>a+ +b.saldo,0);
     const inv=x=>/trade|axa|fondo|plan|bolsa/i.test(x.nombre);const sub=f=>S.filter(f).reduce((a,b)=>a+ +b.saldo,0);
     const fila=x=>`<button type="button" class="sav-r" data-cta="${x.cuenta_id}"><span>${esc(x.nombre)}</span><b class="${+x.saldo<0?'gas':''}">${eur(+x.saldo)}<i>✎</i></b></button>`;
-    $('#mSav').innerHTML=`<details class="sav-d"><summary class="sav-h"><span>💰 Ahorro total<small>bancos, efectivo e inversión</small></span><b>${eur(tot)}</b></summary>
+    $('#mSav').innerHTML=`<details class="sav-d"><summary class="sav-h"><span>💰 Ahorro total</span><b>${eur(tot)}</b></summary>
       <div class="sav-g"><div class="sav-t"><span>Cuentas y efectivo</span><b>${eur(sub(x=>!inv(x)))}</b></div>${S.filter(x=>!inv(x)).sort((a,b)=>b.saldo-a.saldo).map(fila).join('')}</div>
       <div class="sav-g"><div class="sav-t"><span>Inversión</span><b>${eur(sub(inv))}</b></div>${S.filter(inv).sort((a,b)=>b.saldo-a.saldo).map(fila).join('')}</div>
       <p class="muted sav-n">Saldo calculado con los movimientos apuntados. Toca una cuenta para corregir su saldo real.</p></details>`;

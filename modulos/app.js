@@ -370,8 +370,7 @@ async function inicio(){
   const xlsCard=`<div class="card xls"><div><b>📊 Excel ECONO</b><div class="muted">Tu Excel con todos los datos de la app a día de hoy</div></div><div class="xls-b"><button class="btn pri" id="bXls">⬇️ Descargar Excel</button><label class="btn sm ghost" style="cursor:pointer">Cambiar plantilla<input type="file" id="fXls" accept=".xlsx" hidden></label></div></div>`;
   const accesos=`<div class="accesos">${NAV.filter(n=>n[0]!=='inicio').map(([k,ic,t])=>`<a class="acc-t" href="#${k}"><span class="acc-i">${ic}</span><span>${esc(t)}</span></a>`).join('')}</div>`;
   $('#view').innerHTML=`${inst}${avis}${accesos}${xlsCard}
-    <div class="card"><h3>Gastos de los últimos 12 meses</h3><div class="fig" id="figU"></div></div>
-    <div class="card"><h3>En qué se va este mes</h3>${top.map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><b>${eur(v)}</b></div><div class="bar acc" style="width:${(v/tmax*100).toFixed(1)}%"></div></div>`).join('')||'<p class="muted">Aún no hay gastos este mes.</p>'}</div>`;
+    <div class="card"><h3>Gastos de los últimos 12 meses</h3><div class="fig" id="figU"></div></div>`;
   $('#bXls').onclick=e=>descargaExcel(e.currentTarget);$('#fXls').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)subePlantilla(f)};
   document.querySelectorAll('[data-cv]').forEach(a=>a.onclick=()=>{st.cv=+a.dataset.cv;save()});{const bi=$('#bInst'),bn=$('#bNoInst');if(bn)bn.onclick=()=>{st.noInst=1;save();$('#cInst').remove()};
     const show=()=>{if(bi&&window.__bip){bi.hidden=false;$('#tInst').textContent='Se abrirá a pantalla completa, sin la barra de direcciones.'}};show();window.addEventListener('bip',show,{once:true});

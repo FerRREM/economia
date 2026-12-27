@@ -382,8 +382,10 @@ async function inicio(){
     const show=()=>{if(bi&&window.__bip){bi.hidden=false;$('#tInst').textContent='Se abrirá a pantalla completa, sin la barra de direcciones.'}};show();window.addEventListener('bip',show,{once:true});
     if(bi)bi.onclick=async()=>{const e=window.__bip;if(!e)return;e.prompt();const r=await e.userChoice;window.__bip=null;if(r.outcome==='accepted')$('#cInst').remove()}}bars($('#figU'),ult,{color:'var(--acc)',dentro:'abajo',suf:' €',min:'y'});
 }
+const hoyL=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function itemMov(x,k){const c=CATS.find(c=>c.id===x.categoria_id);const cu=CTAS.find(c=>c.id===x.cuenta_id);
-  return `<div class="it" data-k="${k}"><div><div>${esc(c?.nombre||'—')}</div><div class="muted">${fdate(x.fecha)} · ${esc(cu?.nombre||'')}${x.nota?' · '+esc(x.nota):''}</div></div><div class="amt ${x.importe<0?'neg':'pos'}">${eur(x.importe)}</div></div>`}
+  const fut=x.fecha>hoyL();
+  return `<div class="it${fut?' fut':''}" data-k="${k}"><div><div>${esc(c?.nombre||'—')}${fut?' <span class="chip">⏳ programado</span>':''}</div><div class="muted">${fut?'Se aplica el ':''}${fdate(x.fecha)} · ${esc(cu?.nombre||'')}${x.nota?' · '+esc(x.nota):''}</div></div><div class="amt ${x.importe<0?'neg':'pos'}">${eur(x.importe)}</div></div>`}
 
 async function movs(){
   {const R=await all('v_resumen_mensual',b=>b.gte('anio',new Date().getFullYear()-4));const m={};
@@ -395,7 +397,7 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
   const media=k=>{const ks=[];for(let n=1;n<=12;n++){const p=prevK(k,n);if(RM[p])ks.push(RM[p])}if(!ks.length)return null;const L=ks.length;const i=ks.reduce((a,b)=>a+b.i,0)/L,g=ks.reduce((a,b)=>a+b.g,0)/L;return{i,g,a:i-g,n:L}};
   const card=k=>{const d=RM[k]||{i:0,g:0},a=d.i-d.g,mm=k%100,y=Math.floor(k/100),M=media(k),cur=k===kNow;
     const pct=d.i?Math.round(a/d.i*100):null;
-    return `<div class="mc" data-k="${k}"><div class="mc-h"><b>${MESL[mm-1]} ${y}</b>${cur?'<span class="mc-tag">hasta hoy</span>':k>kNow?'<span class="mc-tag">próximo</span>':''}</div>
+    return `<div class="mc" data-k="${k}"><div class="mc-h"><b>${MESL[mm-1]} ${y}</b>${cur?'<span class="mc-tag">hasta hoy</span>':k>kNow?'<span class="mc-tag">⏳ programado</span>':''}</div>
      <div class="mc-r ing"><span>Ingresos</span><b>${eur(d.i)}</b></div><div class="mc-r gas"><span>Gastos</span><b>${eur(d.g)}</b></div>
      <div class="mc-r aho"><span>Ahorro${pct!=null?` <small>(${pct} %)</small>`:''}</span><b>${eur(a)}</b></div>
      ${M?`<div class="mc-m"><div class="mc-mt">Media de los ${M.n} meses anteriores</div><div class="mc-mg"><span class="ing">${eur(M.i)}</span><span class="gas">${eur(M.g)}</span><span class="aho">${eur(M.a)}</span></div>
@@ -447,7 +449,7 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
   $('#mBus').oninput=draw;$('#mCat').onchange=draw;load();
   q(sb.from('v_saldos').select('*')).then(S=>{S=S.filter(x=>x.activa!==false&&(+x.saldo||x.ultimo));const tot=S.reduce((a,b)=>a+ +b.saldo,0);
     const inv=x=>/trade|axa|fondo|plan|bolsa/i.test(x.nombre);const sub=f=>S.filter(f).reduce((a,b)=>a+ +b.saldo,0);
-    const fila=x=>`<button type="button" class="sav-r" data-cta="${x.cuenta_id}"><span>${esc(x.nombre)}</span><b class="${+x.saldo<0?'gas':''}">${eur(+x.saldo)}<i>✎</i></b></button>`;
+    const fila=x=>`<button type="button" class="sav-r" data-cta="${x.cuenta_id}"><span>${esc(x.nombre)}${+x.pendiente?`<small class="muted"> ⏳ ${+x.pendiente>0?'+':''}${eur(+x.pendiente)} programado</small>`:''}</span><b class="${+x.saldo<0?'gas':''}">${eur(+x.saldo)}<i>✎</i></b></button>`;
     $('#mSav').innerHTML=`<details class="sav-d"><summary class="sav-h"><span>💰 Ahorro total</span><b>${eur(tot)}</b></summary>
       <div class="sav-g"><div class="sav-t"><span>Cuentas y efectivo</span><b>${eur(sub(x=>!inv(x)))}</b></div>${S.filter(x=>!inv(x)).sort((a,b)=>b.saldo-a.saldo).map(fila).join('')}</div>
       <div class="sav-g"><div class="sav-t"><span>Inversión</span><b>${eur(sub(inv))}</b></div>${S.filter(inv).sort((a,b)=>b.saldo-a.saldo).map(fila).join('')}</div>

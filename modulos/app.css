@@ -320,3 +320,5 @@ header.top #bOut{padding:3px 10px;font-size:12px;min-height:0;line-height:1.3;bo
 .xls{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.xls-b{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
 .lzk>b{display:block;margin-bottom:6px}.lzk-r{display:flex;gap:24px;flex-wrap:wrap}
+
+.it.fut{opacity:.65}

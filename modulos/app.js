@@ -51,10 +51,10 @@ function addBtn(label,title,table,fields,reload,defaults={}){
   return `<button class="btn pri sm" id="${id}">${esc(label)}</button>`;
 }
 /* ---------- gráfico de barras simple ---------- */
-function bars(el,data,{fmt=eur,color='var(--sky)',dentro=false,suf=''}={}){
+function bars(el,data,{fmt=eur,color='var(--sky)',dentro=false,suf='',min='n'}={}){
   const draw=()=>{const W=el.clientWidth,H=el.clientHeight;if(!W)return;const max=Math.max(1,...data.map(d=>Math.abs(d.v)));const bw=W/data.length;
     el.innerHTML=`<svg viewBox="0 0 ${W} ${H}">${data.map((d,i)=>{const h=(Math.abs(d.v)/max)*(H-34);return `<rect x="${i*bw+bw*.15}" y="${H-18-h}" width="${bw*.7}" height="${h}" rx="3" fill="${d.c||color}"><title>${esc(d.l)}: ${esc(fmt(d.v))}</title></rect>
-      ${dentro&&h>40&&bw>12?(()=>{const ab=dentro==='abajo',x=i*bw+bw/2,y=ab?H-22:H-18-h/2,fs=Math.min(13,bw*.55),n=Math.round(d.v).toLocaleString('es-ES')+suf,c=(d.y?d.y+' – ':'')+n,t=c.length*fs*.62<h-8?c:n;return `<text x="${x}" y="${y}" font-size="${fs}" font-weight="600" text-anchor="${ab?'start':'middle'}" dominant-baseline="central" fill="#fff" transform="rotate(-90 ${x} ${y})">${esc(t)}</text>`})():''}
+      ${dentro&&h>40&&bw>12?(()=>{const ab=dentro==='abajo',x=i*bw+bw/2,y=ab?H-22:H-18-h/2,fs=Math.min(13,bw*.55),n=Math.round(d.v).toLocaleString('es-ES')+suf,c=(d.y?d.y+' – ':'')+n,t=c.length*fs*.62<h-8?c:(min==='y'&&d.y?d.y:n);return `<text x="${x}" y="${y}" font-size="${fs}" font-weight="600" text-anchor="${ab?'start':'middle'}" dominant-baseline="central" fill="#fff" transform="rotate(-90 ${x} ${y})">${esc(t)}</text>`})():''}
       ${W/data.length>26?`<text x="${i*bw+bw/2}" y="${H-4}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".7">${esc(d.l)}</text>`:''}`}).join('')}</svg>`};
   const ro=new ResizeObserver(draw);ro.observe(el);draw();
 }
@@ -362,7 +362,7 @@ async function inicio(){
   const mediaG=prev.length?prev.reduce((a,[,v])=>a+v.g,0)/prev.length:0;
   const grupos={};mov.forEach(x=>{const c=CATS.find(c=>c.id===x.categoria_id);if(c?.tipo==='gasto'){const k=c.grupo||c.nombre;grupos[k]=(grupos[k]||0)-x.importe}});
   const top=Object.entries(grupos).sort((a,b)=>b[1]-a[1]).slice(0,8);const tmax=top[0]?.[1]||1;
-  const ult=Array.from({length:12},(_,k)=>{const d=new Date(y,m-12+k,1);const kk=d.getFullYear()*100+d.getMonth()+1;return {l:MES[d.getMonth()],v:porMes[kk]?.g||0}});
+  const ult=Array.from({length:12},(_,k)=>{const d=new Date(y,m-12+k,1);const kk=d.getFullYear()*100+d.getMonth()+1;return {l:MES[d.getMonth()],y:MES[d.getMonth()]+' '+String(d.getFullYear()).slice(2),v:porMes[kk]?.g||0}});
   $('#hSub').textContent=MESL[m-1]+' de '+y;
   const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
   const inst=standalone||st.noInst?'':`<div class="card" id="cInst" style="border-left:5px solid var(--acc)"><div class="tools" style="margin:0"><div><b>📲 Instala la app en el móvil</b><div class="muted" id="tInst">${ios?'En el iPhone: toca el botón Compartir (el cuadrado con la flecha) y luego «Añadir a pantalla de inicio».':window.__bip?'Se abrirá a pantalla completa, sin la barra de direcciones.':'En Chrome: menú ⋮ → «Instalar aplicación» o «Añadir a pantalla de inicio».'}</div></div>
@@ -375,7 +375,7 @@ async function inicio(){
   $('#bXls').onclick=e=>descargaExcel(e.currentTarget);$('#fXls').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)subePlantilla(f)};
   document.querySelectorAll('[data-cv]').forEach(a=>a.onclick=()=>{st.cv=+a.dataset.cv;save()});{const bi=$('#bInst'),bn=$('#bNoInst');if(bn)bn.onclick=()=>{st.noInst=1;save();$('#cInst').remove()};
     const show=()=>{if(bi&&window.__bip){bi.hidden=false;$('#tInst').textContent='Se abrirá a pantalla completa, sin la barra de direcciones.'}};show();window.addEventListener('bip',show,{once:true});
-    if(bi)bi.onclick=async()=>{const e=window.__bip;if(!e)return;e.prompt();const r=await e.userChoice;window.__bip=null;if(r.outcome==='accepted')$('#cInst').remove()}}bars($('#figU'),ult,{color:'var(--acc)'});
+    if(bi)bi.onclick=async()=>{const e=window.__bip;if(!e)return;e.prompt();const r=await e.userChoice;window.__bip=null;if(r.outcome==='accepted')$('#cInst').remove()}}bars($('#figU'),ult,{color:'var(--acc)',dentro:'abajo',suf:' €',min:'y'});
 }
 function itemMov(x,k){const c=CATS.find(c=>c.id===x.categoria_id);const cu=CTAS.find(c=>c.id===x.cuenta_id);
   return `<div class="it" data-k="${k}"><div><div>${esc(c?.nombre||'—')}</div><div class="muted">${fdate(x.fecha)} · ${esc(cu?.nombre||'')}${x.nota?' · '+esc(x.nota):''}</div></div><div class="amt ${x.importe<0?'neg':'pos'}">${eur(x.importe)}</div></div>`}

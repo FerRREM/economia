@@ -812,6 +812,14 @@ async function subirAgua(files,F){
 window.leeNominaPdf=leeNominaPdf;window.leeLuz=leeLuz;window.leeRemica=leeRemica;window.leeAgua=leeAgua;window.leeCargador=leeCargador;window.pdfLineas=pdfLineas;window.nomFila=nomFila;
 
 
+
+function tablaTodo(key,titulo,rows,cols,f0){
+  const on=!!st[key];const cs=cols.filter(([k])=>rows.some(r=>r[k]!=null&&r[k]!==''&&(typeof r[k]!=='number'&&isNaN(+r[k])||+r[k]!==0)));
+  const fv=(v,d)=>v==null||v===''?'':(typeof v==='string'&&isNaN(+v))?(/^\d{4}-\d\d-\d\d$/.test(v)?fdate(v):esc(v)):(+v===0?'':n2(+v,d??2));
+  return `<div class="card ${on?'ntodo':''}"><div class="tools" style="margin:0"><h3 style="margin:0">${titulo}</h3><button class="btn sm ${on?'on':''}" data-todo="${key}">${on?'◂ Ocultar conceptos':'Ver todos los conceptos ▸'}</button></div>
+    ${on&&rows.length?`<div class="scroll" style="margin-top:8px"><table><thead><tr><th>${f0[0]}</th>${cs.map(c=>`<th class="n">${c[1]}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><td><b>${f0[1](r)}</b></td>${cs.map(([k,,d])=>`<td class="n">${fv(r[k],d)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}</div>`}
+const bindTodo=fn=>document.querySelectorAll('[data-todo]').forEach(b=>b.onclick=()=>{st[b.dataset.todo]=!st[b.dataset.todo];save();fn()});
+const mesDe=r=>{const f=r.fecha_fin||r.fecha_factura||r.fecha_inicio;return f?MES[+f.slice(5,7)-1]+' '+f.slice(0,4):(r.mes?MES[r.mes-1]+' '+r.anio:(r.periodo||''))};
 async function luz(){
   const c=st.lc||'Rivas';
   const all=await q(sb.from('facturas_luz').select('*').eq('casa',c).limit(1000));
@@ -866,12 +874,14 @@ async function luz(){
      ${c==='Rivas'&&(evK||evA)?`<div class="card kpi"><small>🚗 Coche eléctrico (carga en valle)</small><div class="fig-n">${eur(evC||evA)}</div><small>${evK?n2(evK,0)+' kWh · calculado con el precio valle':''}${evA?' · tu aproximado: '+eur(evA):''}${tot&&evC?' · '+n2(evC/tot*100,0)+' % de la luz':''}</small></div>`:''}
    </div>
    <div class="card"><h3>${y==='todos'?'Gasto por año':'Facturas de '+y}</h3><div class="fig" id="figL"></div></div>
+   ${tablaTodo('tdLuz','Facturas con todos los conceptos',sf,[['compania','Compañía'],['fecha_inicio','Desde'],['fecha_fin','Hasta'],['dias','Días',0],['potencia_kw','Potencia kW'],['precio_pot_p1','€/kW·día P1',6],['precio_pot_p2','€/kW·día P2',6],['kwh_p1','kWh punta',2],['precio_p1','€/kWh punta',6],['kwh_p2','kWh llano',2],['precio_p2','€/kWh llano',6],['kwh_p3','kWh valle',2],['precio_p3','€/kWh valle',6],['termino_potencia','Término potencia'],['termino_energia','Término energía'],['bono_social','Bono social'],['alquiler','Alquiler contador'],['descuento','Descuento'],['impuesto_electrico','Imp. eléctrico'],['otros','Otros'],['iva','IVA'],['total','Total']],['Factura',mesDe])}
    <div class="tools"><span></span><span style="display:flex;gap:8px;flex-wrap:wrap">${pdfBtn('lzPdf','Subir factura (PDF)')+addBtn('✍️ A mano','Nueva factura de luz · '+c,'facturas_luz',F,luz,{casa:c,anio:new Date().getFullYear(),potencia_kw:3.45})}</span></div>
    <div id="lzl">${sel.map(card).join('')||'<p class="muted">No hay facturas.</p>'}</div>`;
   {const ip=$('#lzPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirLuz(fs,F)}}
   if(y==='todos') bars($('#figL'),Object.keys(byY).sort().map(k=>({l:"'"+String(k).slice(2),y:String(k),v:byY[k].t})),{dentro:'abajo',suf:' €'});
   else bars($('#figL'),sf.slice().reverse().map(r=>{const f=r.fecha_fin||r.fecha_inicio;return {l:(r.periodo||'').slice(0,5),y:f?MES[+f.slice(5,7)-1]+' '+f.slice(2,4):'',v:+r.total||0}}),{dentro:'abajo',suf:' €'});
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{st.lc=b.dataset.c;save();luz()});
+  bindTodo(luz);
   document.querySelectorAll('[data-y]').forEach(b=>b.onclick=()=>{st['ly_'+c]=b.dataset.y==='todos'?'todos':+b.dataset.y;save();luz()});
   $('#lzl').onclick=e=>{const ed=e.target.closest('[data-ed]');if(ed){const r=all.find(x=>x.id==ed.dataset.ed);
       openForm({title:'Factura de luz · '+c,fields:F,values:r,onSave:async o=>{await q(sb.from('facturas_luz').update(o).eq('id',r.id));luz()},onDelete:async()=>{await q(sb.from('facturas_luz').delete().eq('id',r.id));luz()}});return}
@@ -912,13 +922,14 @@ async function agua(){
    <div class="grid"><div class="card kpi lzk"><b>${y==='todos'?'Todos los años':'Año '+y}</b><div class="lzk-r"><div><small>Gastado</small><div class="fig-n">${eur(tot)}</div></div><div><small>Consumo</small><div class="fig-n">${m3?n2(m3,0)+' m³':'—'}</div></div></div></div>
     </div>
    <div class="card"><div class="tools" style="margin:0 0 6px"><h3 style="margin:0">${y==='todos'?(vm==='m'?'m³ por año':'Gasto por año'):(vm==='m'?'m³ por recibo':'Recibos de '+y)}</h3><div class="seg sm">${[['e','€'],['m','m³']].map(([k,t])=>`<button class="${vm===k?'on i':''}" data-v="${k}">${t}</button>`).join('')}</div></div><div class="fig" id="figA"></div></div>
+   ${tablaTodo('tdAgua','Recibos con todos los conceptos',sel,[['compania','Compañía'],['num_factura','Nº factura'],['fecha_inicio','Desde'],['fecha_fin','Hasta'],['fecha_cargo','Cargo'],['lectura_anterior','Lectura ant.',0],['lectura_actual','Lectura act.',0],['m3','m³',0],['cuota_fija','Cuota fija'],['consumo_importe','Consumo'],['alcantarillado','Alcantarillado'],['depuracion','Depuración'],['otros','Otros'],['iva','IVA'],['total','Total']],['Recibo',mesDe])}
    <div class="tools"><span></span><span style="display:flex;gap:8px;flex-wrap:wrap">${pdfBtn('agPdf','Subir factura (PDF)')+addBtn('✍️ A mano','Nueva factura de agua · '+c,'agua_facturas',F,agua,{casa:c,anio:new Date().getFullYear(),compania:c==='Rivas'?'Canal de Isabel II':null})}</span></div>
    <div id="agl">${sel.map(card).join('')||'<p class="muted">No hay recibos.</p>'}</div>`;
   {const ip=$('#agPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirAgua(fs,F)}}
   const vsrc=vm==='m'?byM:byY;
   if(y==='todos') bars($('#figA'),Object.keys(vsrc).sort().map(k=>({l:"'"+String(k).slice(2),y:String(k),v:vsrc[k]})),{color:vm==='m'?'#0f7fb3':'#22a2d6',fmt:vm==='m'?(v=>n2(v,0)+' m³'):eur,dentro:'abajo',suf:vm==='m'?' m³':' €'});
   else bars($('#figA'),sel.slice().reverse().map(r=>({l:r.mes?MES[r.mes-1]:'',y:r.mes?MES[r.mes-1]+' '+String(r.anio).slice(2):'',v:vm==='m'?(+r.m3||0):(+r.total||0)})),{color:vm==='m'?'#0f7fb3':'#22a2d6',fmt:vm==='m'?(v=>n2(v,0)+' m³'):eur,dentro:'abajo',suf:vm==='m'?' m³':' €'});
-  document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{st.agv=b.dataset.v;save();agua()});
+  bindTodo(agua);document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{st.agv=b.dataset.v;save();agua()});
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{st.ac=b.dataset.c;save();agua()});
   document.querySelectorAll('[data-y]').forEach(b=>b.onclick=()=>{st['ay_'+c]=b.dataset.y==='todos'?'todos':+b.dataset.y;save();agua()});
   $('#agl').onclick=e=>{const ed=e.target.closest('[data-ed]');if(ed){const r=all.find(x=>x.id==ed.dataset.ed);
@@ -1062,11 +1073,12 @@ async function clima(){
      ${mesY.map((x,i)=>x?`<tr${x.est?' class="muted"':''}><td>${MESL[i]}</td><td class="n">${x.acs?eur(x.acs):''}${x.m3?`<br><small class="muted">${n2(x.m3,2)} m³</small>`:''}</td><td class="n">${x.cal+x.frio?eur(x.cal+x.frio):''}${x.kcal?`<br><small class="muted">🔥 ${n2(x.kcal,0)} kWh</small>`:x.cal>0.5?'<br><small class="muted">🔥</small>':''}${x.kfrio?`<br><small class="muted">❄️ ${n2(x.kfrio,0)} kWh</small>`:x.frio>0.5?'<br><small class="muted">❄️</small>':''}</td><td class="n">${x.fijo?eur(x.fijo):''}</td><td class="n">${x.iva?eur(x.iva):''}</td><td class="n"><b>${eur(tot(x))}</b></td><td style="white-space:nowrap"><small>${x.src}</small></td></tr>`:`<tr><td>${MESL[i]}</td><td colspan="6" class="muted">sin datos</td></tr>`).join('')}
      <tr><td><b>Total</b></td><td class="n"><b>${eur(T.acs)}</b></td><td class="n"><b>${eur(T.cal+T.frio)}</b></td><td class="n"><b>${eur(T.fijo)}</b></td><td class="n"><b>${eur(T.iva)}</b></td><td class="n"><b>${eur(TT)}</b></td><td></td></tr></tbody></table></div></div>
    <div class="card"><h3>Por años</h3><div class="fig" id="figCY"></div><p class="muted">Total de cada año (los años incompletos salen más bajos).</p></div>
+   ${tablaTodo('tdClima','Facturas de '+y+' con todos los conceptos',fac.filter(r=>+r.anio===y).sort((a,b)=>(a.anio*100+a.mes)-(b.anio*100+b.mes)),[['emisor','Empresa'],['tipo','Tipo'],['num_factura','Nº factura'],['fecha_factura','Fecha factura'],['fecha_inicio','Desde'],['fecha_fin','Hasta'],['acs_lectura_anterior','ACS lect. ant.',3],['acs_lectura_actual','ACS lect. act.',3],['acs_m3','ACS m³',3],['acs_importe','Agua caliente €'],['calefaccion_lectura_actual','Calef. lectura',0],['calefaccion_kwh','Calef. kWh',0],['calefaccion_importe','Calefacción €'],['frio_lectura_actual','Frío lectura',0],['frio_kwh','Frío kWh',0],['frio_importe','Frío €'],['termino_fijo','Término fijo'],['iva','IVA'],['total','Total']],['Mes',r=>r.mes?MES[r.mes-1]+' '+r.anio:mesDe(r)])}
    <details class="card"><summary><b>Facturas y recibos con detalle (${fac.length})</b></summary>${tablaFac}</details>
    <details class="card"><summary><b>Pagos apuntados en el banco (${rows.length})</b></summary><p class="muted">Del Excel y de Money Lover, por mes de pago. Desde mayo de 2026 el banco apunta todo el recibo como "Aerotermia".</p>${tablaPag}</details>`;
   bars($('#figCY'),anios.map(o=>({l:"'"+String(o.a).slice(2),y:String(o.a),v:o.v,c:o.a===y?'#7b61ff':'#7b61ff66'})),{dentro:'abajo',suf:' €'});
   document.querySelectorAll('[data-cc]').forEach(b=>b.onclick=()=>{st.cc=b.dataset.cc;save();clima()});{const ip=$('#clPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirClima(fs,FA)}}
-  document.querySelectorAll('[data-cy]').forEach(b=>b.onclick=()=>{st.cy=+b.dataset.cy;save();clima()});
+  bindTodo(clima);document.querySelectorAll('[data-cy]').forEach(b=>b.onclick=()=>{st.cy=+b.dataset.cy;save();clima()});
 }
 
 async function coches(){

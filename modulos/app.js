@@ -719,7 +719,7 @@ function leeRemica(L,nombre){
 
 function esperaForm(cfg){return new Promise(res=>{let hecho=false;const fin=()=>{if(!hecho){hecho=true;res()}};
   openForm({...cfg,onSave:async o=>{await cfg.onSave(o);fin()}});$('#dlg').addEventListener('close',fin,{once:true})})}
-const pdfBtn=(id,txt)=>`<label class="btn pri" style="cursor:pointer">📄 ${txt}<input type="file" id="${id}" accept="application/pdf" multiple hidden></label>`;
+const pdfBtn=(id,txt)=>`<label class="btn pri sm" style="cursor:pointer" title="${esc(txt)}">📄 PDF<input type="file" id="${id}" accept="application/pdf" multiple hidden></label>`;
 async function subirLuz(files,F){
   for(const f of files){let L,R;try{L=await pdfLineas(f)}catch(e){toast('⚠️ '+f.name+': '+(e.message||e));continue}
     if(/REMICA|EFICASA/i.test(L.join(' '))){toast('⚠️ '+f.name+' es de aerotermia: súbela en A/C y Calefacción');continue}
@@ -866,7 +866,7 @@ async function luz(){
      ${c==='Rivas'&&(evK||evA)?`<div class="card kpi"><small>🚗 Coche eléctrico (carga en valle)</small><div class="fig-n">${eur(evC||evA)}</div><small>${evK?n2(evK,0)+' kWh · calculado con el precio valle':''}${evA?' · tu aproximado: '+eur(evA):''}${tot&&evC?' · '+n2(evC/tot*100,0)+' % de la luz':''}</small></div>`:''}
    </div>
    <div class="card"><h3>${y==='todos'?'Gasto por año':'Facturas de '+y}</h3><div class="fig" id="figL"></div></div>
-   <div class="tools"><span class="muted">Toca una factura para ver todos los datos</span>${pdfBtn('lzPdf','Subir factura (PDF)')+addBtn('+ A mano','Nueva factura de luz · '+c,'facturas_luz',F,luz,{casa:c,anio:new Date().getFullYear(),potencia_kw:3.45})}</div>
+   <div class="tools"><span></span><span style="display:flex;gap:8px;flex-wrap:wrap">${pdfBtn('lzPdf','Subir factura (PDF)')+addBtn('✍️ A mano','Nueva factura de luz · '+c,'facturas_luz',F,luz,{casa:c,anio:new Date().getFullYear(),potencia_kw:3.45})}</span></div>
    <div id="lzl">${sel.map(card).join('')||'<p class="muted">No hay facturas.</p>'}</div>`;
   {const ip=$('#lzPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirLuz(fs,F)}}
   if(y==='todos') bars($('#figL'),Object.keys(byY).sort().map(k=>({l:"'"+String(k).slice(2),y:String(k),v:byY[k].t})),{dentro:'abajo',suf:' €'});
@@ -909,16 +909,15 @@ async function agua(){
   $('#hSub').textContent='Agua · '+c;
   $('#view').innerHTML=`<div class="seg" style="margin-bottom:10px">${['Rivas','Quintanar'].map(k=>`<button class="${k===c?'on i':''}" data-c="${k}">${k}</button>`).join('')}</div>
    <div class="tabs">${years.map(v=>`<button class="btn sm ${v===y?'on':''}" data-y="${v}">${v}</button>`).join('')}<button class="btn sm ${y==='todos'?'on':''}" data-y="todos">Todos</button></div>
-   <div class="grid"><div class="card kpi"><small>${y==='todos'?'Total histórico':'Pagado en '+y}</small><div class="fig-n">${eur(tot)}</div><small>${sel.length} recibos</small></div>
-    <div class="card kpi"><small>Consumo</small><div class="fig-n">${m3?n2(m3,0)+' m³':'—'}</div><small>${pm3!=null?'sale a '+eur(pm3)+' por m³ (todo incluido)':'faltan lecturas'}</small></div>
-    <div class="card kpi"><small>Media por año</small><div class="fig-n">${eur(media)}</div><small>${yrs.length} años completos · ${eur(media/12)} al mes</small></div></div>
+   <div class="grid"><div class="card kpi lzk"><b>${y==='todos'?'Todos los años':'Año '+y}</b><div class="lzk-r"><div><small>Gastado</small><div class="fig-n">${eur(tot)}</div></div><div><small>Consumo</small><div class="fig-n">${m3?n2(m3,0)+' m³':'—'}</div></div></div></div>
+    </div>
    <div class="card"><div class="tools" style="margin:0 0 6px"><h3 style="margin:0">${y==='todos'?(vm==='m'?'m³ por año':'Gasto por año'):(vm==='m'?'m³ por recibo':'Recibos de '+y)}</h3><div class="seg sm">${[['e','€'],['m','m³']].map(([k,t])=>`<button class="${vm===k?'on i':''}" data-v="${k}">${t}</button>`).join('')}</div></div><div class="fig" id="figA"></div></div>
-   <div class="tools"><span class="muted">Toca un recibo para ver el detalle</span>${pdfBtn('agPdf','Subir factura (PDF)')+addBtn('+ A mano','Nueva factura de agua · '+c,'agua_facturas',F,agua,{casa:c,anio:new Date().getFullYear(),compania:c==='Rivas'?'Canal de Isabel II':null})}</div>
+   <div class="tools"><span></span><span style="display:flex;gap:8px;flex-wrap:wrap">${pdfBtn('agPdf','Subir factura (PDF)')+addBtn('✍️ A mano','Nueva factura de agua · '+c,'agua_facturas',F,agua,{casa:c,anio:new Date().getFullYear(),compania:c==='Rivas'?'Canal de Isabel II':null})}</span></div>
    <div id="agl">${sel.map(card).join('')||'<p class="muted">No hay recibos.</p>'}</div>`;
   {const ip=$('#agPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirAgua(fs,F)}}
   const vsrc=vm==='m'?byM:byY;
-  if(y==='todos') bars($('#figA'),Object.keys(vsrc).sort().map(k=>({l:"'"+String(k).slice(2),v:vsrc[k]})),{color:vm==='m'?'#0f7fb3':'#22a2d6',fmt:vm==='m'?(v=>n2(v,0)+' m³'):eur});
-  else bars($('#figA'),sel.slice().reverse().map(r=>({l:r.mes?MES[r.mes-1]:'',v:vm==='m'?(+r.m3||0):(+r.total||0)})),{color:vm==='m'?'#0f7fb3':'#22a2d6',fmt:vm==='m'?(v=>n2(v,0)+' m³'):eur});
+  if(y==='todos') bars($('#figA'),Object.keys(vsrc).sort().map(k=>({l:"'"+String(k).slice(2),y:String(k),v:vsrc[k]})),{color:vm==='m'?'#0f7fb3':'#22a2d6',fmt:vm==='m'?(v=>n2(v,0)+' m³'):eur,dentro:'abajo',suf:vm==='m'?' m³':' €'});
+  else bars($('#figA'),sel.slice().reverse().map(r=>({l:r.mes?MES[r.mes-1]:'',y:r.mes?MES[r.mes-1]+' '+String(r.anio).slice(2):'',v:vm==='m'?(+r.m3||0):(+r.total||0)})),{color:vm==='m'?'#0f7fb3':'#22a2d6',fmt:vm==='m'?(v=>n2(v,0)+' m³'):eur,dentro:'abajo',suf:vm==='m'?' m³':' €'});
   document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{st.agv=b.dataset.v;save();agua()});
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{st.ac=b.dataset.c;save();agua()});
   document.querySelectorAll('[data-y]').forEach(b=>b.onclick=()=>{st['ay_'+c]=b.dataset.y==='todos'?'todos':+b.dataset.y;save();agua()});
@@ -1013,7 +1012,7 @@ async function clima(){
   const F=[{k:'anio',label:'Año',type:'number'},{k:'mes',label:'Mes (1-12)',type:'number'},{k:'concepto',label:'Concepto',type:'select',opts:['Aerotermia','Agua caliente','Término fijo','AC','Mantenimiento','Otro'].map(v=>({v,t:v}))},
    {k:'importe',label:'Importe €',type:'number'},{k:'consumo',label:'Consumo',type:'number'},{k:'unidad',label:'Unidad (kWh, m³…)'},{k:'lectura_anterior',label:'Lectura anterior',type:'number'},{k:'lectura_actual',label:'Lectura actual',type:'number'},
    {k:'fecha_inicio',label:'Desde',type:'date'},{k:'fecha_fin',label:'Hasta',type:'date'},{k:'emisor',label:'Emisor de la factura'},{k:'notas',label:'Notas',type:'area'}];
-  const seg=`<div class="tools"><div class="seg">${['Rivas','Quintanar'].map(k=>`<button class="${k===c?'on i':''}" data-cc="${k}">${k}</button>`).join('')}</div><span style="display:flex;gap:8px;flex-wrap:wrap">${pdfBtn('clPdf','Subir factura Remica (PDF)')}${addBtn('+ A mano','Nueva factura de agua caliente / climatización','agua_caliente',FA,clima,{casa:c,tipo:'factura',anio:new Date().getFullYear(),mes:new Date().getMonth()+1})}</span></div>`;
+  const seg=`<div class="tools"><div class="seg">${['Rivas','Quintanar'].map(k=>`<button class="${k===c?'on i':''}" data-cc="${k}">${k}</button>`).join('')}</div><span style="display:flex;gap:8px;flex-wrap:wrap">${pdfBtn('clPdf','Factura Remica (PDF)')}${addBtn('✍️ A mano','Nueva factura de agua caliente / climatización','agua_caliente',FA,clima,{casa:c,tipo:'factura',anio:new Date().getFullYear(),mes:new Date().getMonth()+1})}</span></div>`;
   const tablaFac=`${crudTable({table:'agua_caliente',title:'factura',rows:fac,fields:FA,reload:clima,cols:[{label:'Mes',f:r=>`${MES[(r.mes||1)-1]} ${r.anio}`+(r.tipo==='pago_unico'?' <span class="muted">(pago único)</span>':r.tipo==='recibo'?' <span class="muted">(recibo)</span>':'')},
      {label:'Agua cal.',n:1,f:r=>r.acs_importe!=null?eur(r.acs_importe)+(r.acs_m3!=null?` <span class="muted">${n2(r.acs_m3,1)} m³</span>`:''):''},{label:'Calef.',n:1,h:1,f:r=>r.calefaccion_importe?eur(r.calefaccion_importe):''},{label:'Frío',n:1,h:1,f:r=>r.frio_importe?eur(r.frio_importe):''},{label:'Fijo',n:1,h:1,f:r=>r.termino_fijo!=null?eur(r.termino_fijo):''},{label:'Total',n:1,f:r=>`<b>${eur(r.total)}</b>`}]})}`;
   const tablaPag=`${crudTable({table:'climatizacion',title:'registro',rows,fields:F,reload:clima,cols:[{label:'Mes de pago',f:r=>`${MES[(r.mes||1)-1]} ${r.anio}`},{label:'Concepto',k:'concepto'},{label:'Importe',n:1,f:r=>eur(r.importe)}]})}`;
@@ -1055,9 +1054,9 @@ async function clima(){
        ['iva',P.iva,rem?'21 %':'','Impuesto que se suma a todo lo anterior. Remica lo cobra (21 %); Gómez Group no lo cobraba.']].map(([k,pp,p,t])=>`<div class="clc" style="--c:${pp[2]}"><div class="clh"><span>${pp[0]}</span><b>${pp[1]}</b></div><div class="clp">${p}</div><small>${t}</small></div>`).join('')}</div>
      <p class="muted" style="margin:10px 0 0">Precios de la última factura (${esc(ult?ult.emisor:'')}). Quién os ha cobrado: Ríos Renovables hasta enero de 2023 (con IVA), Gómez Group en 2023-2025 (sin IVA) y Remica desde 2026 (sus precios llevan un 21 % de IVA encima: con IVA, el agua caliente sale algo más barata y la calefacción, el frío y el fijo, casi igual). El recibo se paga al mes siguiente del consumo: aquí se ve cada gasto en el mes en que lo gastasteis.</p></div>
    <div class="tabs">${ys.map(k=>`<button class="btn sm ${k===y?'on':''}" data-cy="${k}">${k}</button>`).join('')}</div>
-   <div class="grid clk">${[['Total '+y,TT,'#10223a',nm?eur(TT/nm)+' al mes':''],['🚿 Agua caliente',T.acs,P.acs[2],''],['🌡️ Aerotermia',T.cal+T.frio,P.cal[2],`🔥 ${eur(T.cal)} invierno · ❄️ ${eur(T.frio)} verano`],['📌 Término fijo',T.fijo,P.fijo[2],''],['🧾 IVA',T.iva,P.iva[2],'']].map(([t,v,col,s])=>`<div class="card kpi" style="border-top:4px solid ${col}"><small>${t}</small><div class="fig-n">${eur(v)}</div>${s?`<small>${s}</small>`:''}</div>`).join('')}</div>
+   <div class="grid"><div class="card kpi lzk"><b>Año ${y}</b><div class="lzk-r"><div><small>Gastado</small><div class="fig-n">${eur(TT)}</div></div><div><small>Consumo</small><div class="fig-n">${(()=>{const m=mesY.reduce((a,x)=>a+(x&&x.m3||0),0),k=mesY.reduce((a,x)=>a+(x&&((x.kcal||0)+(x.kfrio||0))||0),0);return [m?'🚿 '+n2(m,1)+' m³':'',k?'🌡️ '+n2(k,0)+' kWh':''].filter(Boolean).join(' · ')||'—'})()}</div></div></div></div></div>
    <div class="card"><h3>Mes a mes en ${y}</h3>
-     <div class="stk">${mesY.map((x,i)=>`<div title="${MES[i]}: ${eur(tot(x))}"><div class="stc ${x&&x.est?'est':''}" style="height:${tot(x)/mx*100}%">${['iva','frio','cal','acs','fijo'].map(k=>x&&x[k]>0?`<i style="flex:${x[k]};background:${P[k][2]}"></i>`:'').join('')}</div><span>${MES[i].slice(0,1)}</span></div>`).join('')}</div>
+     <div class="stk">${mesY.map((x,i)=>`<div title="${MES[i]}: ${eur(tot(x))}"><div class="stc ${x&&x.est?'est':''}" style="height:${tot(x)/mx*100}%">${tot(x)>0?`<em class="stv">${Math.round(tot(x))} €</em>`:''}${['iva','frio','cal','acs','fijo'].map(k=>x&&x[k]>0?`<i style="flex:${x[k]};background:${P[k][2]}"></i>`:'').join('')}</div><span>${MES[i].slice(0,1)}</span></div>`).join('')}</div>
      <p class="muted">${Object.values(P).map(p=>`<span class="dot" style="background:${p[2]}"></span>${p[1]}`).join(' &nbsp; ')}. Barras rayadas: solo se sabe el total pagado y el reparto es aproximado.<br>✅ contrastado con factura · ⚠️ sin factura: sale del cargo del banco (cuando el banco lo apunta todo junto, el reparto se estima con el término fijo y el agua caliente de las facturas de ese año).</p>
      <div class="scroll"><table><thead><tr><th>Mes</th><th class="n">🚿 Agua caliente</th><th class="n">🌡️ Aerotermia</th><th class="n">📌 Fijo</th><th class="n">🧾 IVA</th><th class="n">Total</th><th>Origen</th></tr></thead><tbody>
      ${mesY.map((x,i)=>x?`<tr${x.est?' class="muted"':''}><td>${MESL[i]}</td><td class="n">${x.acs?eur(x.acs):''}${x.m3?`<br><small class="muted">${n2(x.m3,2)} m³</small>`:''}</td><td class="n">${x.cal+x.frio?eur(x.cal+x.frio):''}${x.kcal?`<br><small class="muted">🔥 ${n2(x.kcal,0)} kWh</small>`:x.cal>0.5?'<br><small class="muted">🔥</small>':''}${x.kfrio?`<br><small class="muted">❄️ ${n2(x.kfrio,0)} kWh</small>`:x.frio>0.5?'<br><small class="muted">❄️</small>':''}</td><td class="n">${x.fijo?eur(x.fijo):''}</td><td class="n">${x.iva?eur(x.iva):''}</td><td class="n"><b>${eur(tot(x))}</b></td><td style="white-space:nowrap"><small>${x.src}</small></td></tr>`:`<tr><td>${MESL[i]}</td><td colspan="6" class="muted">sin datos</td></tr>`).join('')}
@@ -1065,7 +1064,7 @@ async function clima(){
    <div class="card"><h3>Por años</h3><div class="fig" id="figCY"></div><p class="muted">Total de cada año (los años incompletos salen más bajos).</p></div>
    <details class="card"><summary><b>Facturas y recibos con detalle (${fac.length})</b></summary>${tablaFac}</details>
    <details class="card"><summary><b>Pagos apuntados en el banco (${rows.length})</b></summary><p class="muted">Del Excel y de Money Lover, por mes de pago. Desde mayo de 2026 el banco apunta todo el recibo como "Aerotermia".</p>${tablaPag}</details>`;
-  bars($('#figCY'),anios.map(o=>({l:"'"+String(o.a).slice(2),v:o.v,c:o.a===y?'#7b61ff':'#7b61ff66'})));
+  bars($('#figCY'),anios.map(o=>({l:"'"+String(o.a).slice(2),y:String(o.a),v:o.v,c:o.a===y?'#7b61ff':'#7b61ff66'})),{dentro:'abajo',suf:' €'});
   document.querySelectorAll('[data-cc]').forEach(b=>b.onclick=()=>{st.cc=b.dataset.cc;save();clima()});{const ip=$('#clPdf');if(ip)ip.onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)subirClima(fs,FA)}}
   document.querySelectorAll('[data-cy]').forEach(b=>b.onclick=()=>{st.cy=+b.dataset.cy;save();clima()});
 }
@@ -1204,7 +1203,7 @@ async function consumo(){
     <div class="card"><h3>¿Y con dos coches iguales?</h3><p class="muted" style="margin-top:2px">Los ${n2(totKm,0)} km que habéis hecho entre los dos coches desde ${fdate(f0)}:</p>
       ${[['⛽⛽ Dos de gasolina',todoG,'#f05a5a'],['⚡⛽ Lo que habéis hecho',real,'#f0a030'],['⚡⚡ Dos eléctricos',todoE,'#2bb673']].map(([t,v,c])=>`<div class="esc"><div class="esct"><span>${t}</span><b>${eur(v)}</b></div><div class="escb"><i style="width:${v/Math.max(todoG,real,todoE)*100}%;background:${c}"></i></div></div>`).join('')}
       <p class="muted">Con dos coches de gasolina habríais gastado <b>${eur(todoG-real)}</b> más en combustible. Con dos eléctricos, <b>${eur(real-todoE)}</b> menos que ahora. Da igual que fuera un solo coche de gasolina o dos: lo que cuenta son los km.</p></div>`:''}
-    <div class="card"><div class="tools"><h3>⚡ Cargas del ${esc(EV.nombre)}</h3><span>${pdfBtn('evPdf','Subir informe Wallbox (PDF)')+addBtn('+ A mano','kWh cargados','ev_cargas',FC,consumo,{fecha_fin:T})}</span></div>
+    <div class="card"><div class="tools"><h3>⚡ Cargas del ${esc(EV.nombre)}</h3><span>${pdfBtn('evPdf','Subir informe Wallbox (PDF)')+addBtn('✍️ A mano','kWh cargados','ev_cargas',FC,consumo,{fecha_fin:T})}</span></div>
       ${crudTable({table:'ev_cargas',title:'carga',rows:[...C].reverse(),fields:FC,reload:consumo,cols:[{label:'Periodo',f:r=>`${fdate(r.fecha_inicio)} – ${fdate(r.fecha_fin)}`},{label:'kWh',n:1,f:r=>n2(r.kwh,0)},{label:'Km',n:1,f:r=>r.km?n2(r.km,0):''},{label:'kWh/100',n:1,f:r=>r.k100?n2(r.k100,1):''},{label:'€',n:1,f:r=>r.eur!=null?eur(r.eur):''}]})}
       <p class="muted">${mesesDatos} periodos con kWh. Mándame cada mes el archivo del cargador y lo añado; los km de cada periodo salen de tus lecturas.</p></div>
     <div class="card"><div class="tools"><h3>📍 Lecturas de km</h3>${addBtn('+ Km','Lectura de km','vehiculo_energia',FL,consumo,{vehiculo_id:EV.id,fecha:T})}</div>

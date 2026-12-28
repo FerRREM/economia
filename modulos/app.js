@@ -360,6 +360,9 @@ async function inicio(){
     const [e1,e2]=await Promise.all([q(sb.from('vehiculo_energia').select('vehiculo_id,km').in('vehiculo_id',ids).not('km','is',null).order('km',{ascending:false}).limit(200)),q(sb.from('vehiculo_mantenimiento').select('vehiculo_id,km').in('vehiculo_id',ids).not('km','is',null).order('km',{ascending:false}).limit(200))]);
     avis=VR.map(v=>{const ks=[...e1,...e2].filter(r=>r.vehiculo_id===v.id).map(r=>+r.km);const r=revInfo(v,ks.length?Math.max(...ks):null);
       return r&&r.urg!=='ok'?`<a class="card" href="#coches" data-cv="${v.id}" style="display:block;border-left:5px solid ${r.urg==='ya'?'#e5484d':'#f0a030'};text-decoration:none;color:inherit">🔧 <b>${esc(v.nombre)}</b>: ${r.urg==='ya'?'toca la revisión':'se acerca la revisión'} <span class="muted">(${esc(r.txt)})</span></a>`:''}).join('')}}catch(e){}
+  try{const cl=await q(sb.from('comparador_luz').select('id,casa,fecha,ahorro,mejor,visto,error').is('error',null).order('id',{ascending:false}).limit(10));const aj=await q(sb.from('comparador_ajustes').select('*'));
+    const ult={};for(const r of cl)if(!ult[r.casa])ult[r.casa]=r;
+    avis+=Object.values(ult).filter(r=>!r.visto&&r.mejor&&+r.ahorro>=(+(aj.find(a=>a.casa===r.casa)||{}).aviso_min||30)).map(r=>`<div class="card cmpav" data-cmp="${r.id}" data-cc="${esc(r.casa)}" style="border-left:5px solid #1c8a4a">💡 <b>Luz ${esc(r.casa)}</b>: con ${esc(r.mejor.oferta)} (${esc(r.mejor.comercializadora)}) ahorrarías unos <b>${eur(+r.ahorro)}/año</b> <button class="btn sm" data-cmpx="${r.id}">✕</button></div>`).join('')}catch(e){}
   const tipo=id=>CATS.find(c=>c.id===id)?.tipo;
   const g=-mov.filter(x=>tipo(x.categoria_id)==='gasto').reduce((a,b)=>a+ +b.importe,0);
   const i=mov.filter(x=>tipo(x.categoria_id)==='ingreso').reduce((a,b)=>a+ +b.importe,0);
@@ -377,6 +380,8 @@ async function inicio(){
   const accesos=`<div class="accesos">${NAV.filter(n=>n[0]!=='inicio').map(([k,ic,t])=>`<a class="acc-t" href="#${k}"><span class="acc-i">${ic}</span><span>${esc(t)}</span></a>`).join('')}</div>`;
   $('#view').innerHTML=`${inst}${avis}${accesos}${xlsCard}
     <div class="card"><h3>Gastos de los últimos 12 meses</h3><div class="fig" id="figU"></div></div>`;
+  document.querySelectorAll('[data-cmpx]').forEach(b=>b.onclick=async e=>{e.stopPropagation();await q(sb.from('comparador_luz').update({visto:true}).eq('id',+b.dataset.cmpx));b.closest('.card').remove()});
+  document.querySelectorAll('.cmpav').forEach(d=>d.onclick=()=>{st.lc=d.dataset.cc;save();location.hash='#luz'});
   $('#bXls').onclick=e=>descargaExcel(e.currentTarget);$('#fXls').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)subePlantilla(f)};
   document.querySelectorAll('[data-cv]').forEach(a=>a.onclick=()=>{st.cv=+a.dataset.cv;save()});{const bi=$('#bInst'),bn=$('#bNoInst');if(bn)bn.onclick=()=>{st.noInst=1;save();$('#cInst').remove()};
     const show=()=>{if(bi&&window.__bip){bi.hidden=false;$('#tInst').textContent='Se abrirá a pantalla completa, sin la barra de direcciones.'}};show();window.addEventListener('bip',show,{once:true});
@@ -820,9 +825,26 @@ function tablaTodo(key,titulo,rows,cols,f0){
     ${on&&rows.length?`<div class="scroll" style="margin-top:8px"><table><thead><tr><th>${f0[0]}</th>${cs.map(c=>`<th class="n">${c[1]}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><td><b>${f0[1](r)}</b></td>${cs.map(([k,,d])=>`<td class="n">${fv(r[k],d)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}</div>`}
 const bindTodo=fn=>document.querySelectorAll('[data-todo]').forEach(b=>b.onclick=()=>{st[b.dataset.todo]=!st[b.dataset.todo];save();fn()});
 const mesDe=r=>{const f=r.fecha_fin||r.fecha_factura||r.fecha_inicio;return f?MES[+f.slice(5,7)-1]+' '+f.slice(0,4):(r.mes?MES[r.mes-1]+' '+r.anio:(r.periodo||''))};
+
+function cmpCard(c,r,aj){
+  const fh=r?new Date(r.fecha).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric'}):'';
+  const ok=r&&!r.error&&r.mejor;const bajo=ok&&+r.ahorro>0;
+  const fila=o=>`<div class="cmp-r"><div><b>${esc(o.oferta)}</b><small class="muted">${esc(o.comercializadora)}${o.validez?' · '+esc(o.validez):''}</small></div><div class="n"><b>${eur(o.primer)}</b>${o.segundo&&Math.abs(o.segundo-o.primer)>1?`<small class="muted">2º año ${eur(o.segundo)}</small>`:''}</div></div>`;
+  return `<div class="card cmp"><div class="tools" style="margin:0"><h3 style="margin:0">🔎 Comparador de tarifas</h3><button class="btn sm pri" id="cmpGo">🔄 Comparar ahora</button></div>
+   ${!r?'<p class="muted">Aún no se ha comparado. Pulsa «Comparar ahora».</p>':r.error?`<p class="muted">⚠️ ${esc(r.error)}</p>`:`
+   <div class="cmp-k"><div><small>Tu tarifa (${esc(r.compania_actual||'actual')})</small><b>${eur(+r.coste_actual)}/año</b></div><div><small>Mejor del mercado libre</small><b class="${bajo?'pos':''}">${eur(r.mejor.primer)}/año</b></div><div><small>${bajo?'Ahorrarías':'Pagas menos que la mejor'}</small><b class="${bajo?'pos':''}">${eur(Math.abs(+r.ahorro))}</b></div></div>
+   <p class="muted" style="margin:6px 0">${bajo?'💡 Hay una oferta más barata que la tuya.':'✅ Tu tarifa actual es más barata que todas las ofertas sin permanencia.'} Consumo del último año: punta ${n2(+r.kwh_p1,0)} · llano ${n2(+r.kwh_p2,0)} · valle ${n2(+r.kwh_p3,0)} kWh · ${n2(+r.potencia,2)} kW · CP ${esc(r.cp)}${r.pvpc?' · PVPC '+eur(+r.pvpc)+'/año':''}.</p>
+   <details><summary>Las 5 ofertas más baratas</summary>${(r.top||[]).slice(0,5).map(fila).join('')}</details>
+   <p class="muted" style="font-size:12px;margin:6px 0 0">Comparado el ${fh}${r.origen==='automatico'?' (revisión automática de los lunes)':''} con el comparador oficial de la CNMC. Sin permanencia ni servicios adicionales. <a href="https://comparador.cnmc.gob.es/" target="_blank" rel="noopener">Abrir la CNMC</a> · <a href="#" id="cmpAj">CP ${esc(aj?.cp||r.cp)} · aviso si ahorras ≥ ${eur(+(aj?.aviso_min??30))}</a></p>`}</div>`}
+function bindCmp(c,re){
+  const g=$('#cmpGo');if(g)g.onclick=async()=>{g.disabled=true;g.textContent='⏳ Comparando…';
+    try{const {data,error}=await sb.functions.invoke('comparador-luz',{body:{casa:c}});if(error)throw error;if(data&&data[0]&&data[0].error)alert('No se pudo comparar: '+data[0].error)}catch(e){alert('No se pudo comparar: '+(e.message||e))}re()};
+  const a=$('#cmpAj');if(a)a.onclick=e=>{e.preventDefault();q(sb.from('comparador_ajustes').select('*').eq('casa',c)).then(([aj])=>openForm({title:'Comparador · '+c,
+    fields:[{k:'cp',label:'Código postal de la vivienda'},{k:'aviso_min',label:'Avisarme si ahorro al menos (€ al año)',type:'number'}],values:aj||{cp:'',aviso_min:30},
+    onSave:async o=>{await q(sb.from('comparador_ajustes').upsert({casa:c,cp:o.cp,aviso_min:+o.aviso_min||30}));re()}}))}}
 async function luz(){
   const c=st.lc||'Rivas';
-  const all=await q(sb.from('facturas_luz').select('*').eq('casa',c).limit(1000));
+  const [all,cmpL,cmpA]=await Promise.all([q(sb.from('facturas_luz').select('*').eq('casa',c).limit(1000)),['Rivas','Quintanar'].includes(c)?q(sb.from('comparador_luz').select('*').eq('casa',c).order('id',{ascending:false}).limit(1)):Promise.resolve([]),q(sb.from('comparador_ajustes').select('*').eq('casa',c))]);
   const key=r=>r.fecha_inicio||r.fecha_fin||(r.anio+'-00');
   all.sort((a,b)=>key(b).localeCompare(key(a))||b.id-a.id);
   const F=[{k:'casa',label:'Vivienda',type:'select',opts:['Rivas','Quintanar','Leganés'].map(v=>({v,t:v}))},{k:'anio',label:'Año',type:'number'},{k:'periodo',label:'Periodo (13-10 al 12-11)'},{k:'compania',label:'Compañía'},
@@ -873,6 +895,7 @@ async function luz(){
      <div class="card kpi lzk"><b>${y==='todos'?'Todos los años':'Año '+y}</b><div class="lzk-r"><div><small>Gastado</small><div class="fig-n">${eur(tot)}</div></div><div><small>Consumo</small><div class="fig-n">${n2(kw,0)} kWh</div></div></div></div>
      ${c==='Rivas'&&(evK||evA)?`<div class="card kpi"><small>🚗 Coche eléctrico (carga en valle)</small><div class="fig-n">${eur(evC||evA)}</div><small>${evK?n2(evK,0)+' kWh · calculado con el precio valle':''}${evA?' · tu aproximado: '+eur(evA):''}${tot&&evC?' · '+n2(evC/tot*100,0)+' % de la luz':''}</small></div>`:''}
    </div>
+   ${['Rivas','Quintanar'].includes(c)?cmpCard(c,cmpL[0],cmpA[0]):''}
    <div class="card"><h3>${y==='todos'?'Gasto por año':'Facturas de '+y}</h3><div class="fig" id="figL"></div></div>
    ${tablaTodo('tdLuz','Facturas con todos los conceptos',sf,[['compania','Compañía'],['fecha_inicio','Desde'],['fecha_fin','Hasta'],['dias','Días',0],['potencia_kw','Potencia kW'],['precio_pot_p1','€/kW·día P1',6],['precio_pot_p2','€/kW·día P2',6],['kwh_p1','kWh punta',2],['precio_p1','€/kWh punta',6],['kwh_p2','kWh llano',2],['precio_p2','€/kWh llano',6],['kwh_p3','kWh valle',2],['precio_p3','€/kWh valle',6],['termino_potencia','Término potencia'],['termino_energia','Término energía'],['bono_social','Bono social'],['alquiler','Alquiler contador'],['descuento','Descuento'],['impuesto_electrico','Imp. eléctrico'],['otros','Otros'],['iva','IVA'],['total','Total']],['Factura',mesDe])}
    <div class="tools"><span></span><span style="display:flex;gap:8px;flex-wrap:wrap">${pdfBtn('lzPdf','Subir factura (PDF)')+addBtn('✍️ A mano','Nueva factura de luz · '+c,'facturas_luz',F,luz,{casa:c,anio:new Date().getFullYear(),potencia_kw:3.45})}</span></div>
@@ -881,7 +904,7 @@ async function luz(){
   if(y==='todos') bars($('#figL'),Object.keys(byY).sort().map(k=>({l:"'"+String(k).slice(2),y:String(k),v:byY[k].t})),{dentro:'abajo',suf:' €'});
   else bars($('#figL'),sf.slice().reverse().map(r=>{const f=r.fecha_fin||r.fecha_inicio;return {l:(r.periodo||'').slice(0,5),y:f?MES[+f.slice(5,7)-1]+' '+f.slice(2,4):'',v:+r.total||0}}),{dentro:'abajo',suf:' €'});
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{st.lc=b.dataset.c;save();luz()});
-  bindTodo(luz);
+  bindTodo(luz);bindCmp(c,luz);
   document.querySelectorAll('[data-y]').forEach(b=>b.onclick=()=>{st['ly_'+c]=b.dataset.y==='todos'?'todos':+b.dataset.y;save();luz()});
   $('#lzl').onclick=e=>{const ed=e.target.closest('[data-ed]');if(ed){const r=all.find(x=>x.id==ed.dataset.ed);
       openForm({title:'Factura de luz · '+c,fields:F,values:r,onSave:async o=>{await q(sb.from('facturas_luz').update(o).eq('id',r.id));luz()},onDelete:async()=>{await q(sb.from('facturas_luz').delete().eq('id',r.id));luz()}});return}

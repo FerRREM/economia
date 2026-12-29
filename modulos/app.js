@@ -830,11 +830,11 @@ function cmpCard(c,r,aj){
   const fh=r?new Date(r.fecha).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric'}):'';
   const ok=r&&!r.error&&r.mejor;const bajo=ok&&+r.ahorro>0;
   const fila=o=>`<div class="cmp-r"><div><b>${esc(o.oferta)}</b><small class="muted">${esc(o.comercializadora)}${o.validez?' · '+esc(o.validez):''}</small></div><div class="n"><b>${eur(o.primer)}</b>${o.segundo&&Math.abs(o.segundo-o.primer)>1?`<small class="muted">2º año ${eur(o.segundo)}</small>`:''}</div></div>`;
-  return `<div class="card cmp"><div class="tools" style="margin:0"><h3 style="margin:0">🔎 Comparador de tarifas</h3><button class="btn sm pri" id="cmpGo">🔄 Comparar ahora</button></div>
+  return `<div class="card cmp"><div class="tools" style="margin:0"><h3 style="margin:0">🔎 Comparador de tarifas</h3><span style="display:flex;gap:6px"><button class="btn sm" id="cmpAj" title="Código postal y aviso">⚙️</button><button class="btn sm pri" id="cmpGo">🔄 Comparar ahora</button></span></div>
    ${!r?'<p class="muted">Aún no se ha comparado. Pulsa «Comparar ahora».</p>':r.error?`<p class="muted">⚠️ ${esc(r.error)}</p>`:`
    <div class="cmp-k"><div><small>Tu tarifa (${esc(r.compania_actual||'actual')})</small><b>${eur(+r.coste_actual)}/año</b></div><div><small>Mejor del mercado libre</small><b class="${bajo?'pos':''}">${eur(r.mejor.primer)}/año</b></div><div><small>${bajo?'Ahorrarías':'Pagas menos que la mejor'}</small><b class="${bajo?'pos':''}">${eur(Math.abs(+r.ahorro))}</b></div></div>
    <details><summary>Las 5 ofertas más baratas</summary>${(r.top||[]).slice(0,5).map(fila).join('')}</details>
-   <p class="muted" style="font-size:12px;margin:6px 0 0">Comparado el ${fh}${r.origen==='automatico'?' (revisión automática de los lunes)':''} con el comparador oficial de la CNMC. Sin permanencia ni servicios adicionales. <a href="https://comparador.cnmc.gob.es/" target="_blank" rel="noopener">Abrir la CNMC</a> · <a href="#" id="cmpAj">CP ${esc(aj?.cp||r.cp)} · aviso si ahorras ≥ ${eur(+(aj?.aviso_min??30))}</a></p>`}</div>`}
+`}</div>`}
 function bindCmp(c,re){
   const g=$('#cmpGo');if(g)g.onclick=async()=>{g.disabled=true;g.textContent='⏳ Comparando…';
     try{const {data,error}=await sb.functions.invoke('comparador-luz',{body:{casa:c}});if(error)throw error;if(data&&data[0]&&data[0].error)alert('No se pudo comparar: '+data[0].error)}catch(e){alert('No se pudo comparar: '+(e.message||e))}re()};

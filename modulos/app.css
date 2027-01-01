@@ -337,3 +337,5 @@ html,body{max-width:100%;overflow-x:hidden}
 #view .it .muted,#view p,#view small{overflow-wrap:anywhere}
 #view img,#view svg,#view video{max-width:100%}
 dialog{max-width:calc(100vw - 16px)}dialog input,dialog select,dialog textarea{max-width:100%;box-sizing:border-box}
+
+.list .it{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}.list .it .it-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.list .it .amt{text-align:right}

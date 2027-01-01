@@ -389,7 +389,7 @@ async function inicio(){
 const hoyL=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function itemMov(x,k){const c=CATS.find(c=>c.id===x.categoria_id);const cu=CTAS.find(c=>c.id===x.cuenta_id);
   const fut=x.fecha>hoyL();
-  return `<div class="it${fut?' fut':''}" data-k="${k}"><div><div>${esc(c?.nombre||'—')}${fut?' <span class="chip">⏳ programado</span>':''}</div><div class="muted">${fut?'Se aplica el ':''}${fdate(x.fecha)} · ${esc(cu?.nombre||'')}${x.nota?' · '+esc(x.nota):''}</div></div><div class="amt ${x.importe<0?'neg':'pos'}">${eur(x.importe)}</div></div>`}
+  return `<div class="it${fut?' fut':''}" data-k="${k}"><div><div class="it-t">${esc(c?.nombre||'—')}</div><div class="muted it-t">${fut?'⏳ ':''}${fdate(x.fecha)} · ${esc(cu?.nombre||'')}</div></div><div class="amt ${x.importe<0?'neg':'pos'}">${eur(x.importe)}</div></div>`}
 
 async function movs(){
   {const R=await all('v_resumen_mensual',b=>b.gte('anio',new Date().getFullYear()-4));const m={};

@@ -441,7 +441,7 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
   const draw=()=>{const t=($('#mBus').value||'').toLowerCase(),cf=$('#mCat').value;
     const L=mov.filter(x=>(!cf||x.categoria_id==cf)&&(!t||(CATS.find(c=>c.id===x.categoria_id)?.nombre+' '+(x.nota||'')).toLowerCase().includes(t)));
     const tp=x=>CATS.find(c=>c.id===x.categoria_id)?.tipo;const ing=L.filter(x=>tp(x)==='ingreso').reduce((a,b)=>a+ +b.importe,0),gas=-L.filter(x=>tp(x)==='gasto').reduce((a,b)=>a+ +b.importe,0),ntr=L.filter(x=>tp(x)==='traspaso').length;
-    $('#mLst').innerHTML=`<p class="muted">${MESL[st.mes-1]} ${st.anio} · ${L.length} movimientos · ingresos ${eur(ing)} · gastos ${eur(gas)}${ntr?` · ${ntr} traspasos (no cuentan como gasto ni ingreso)`:''}</p>`+L.map(x=>itemMov(x,mov.indexOf(x))).join('')};
+    $('#mLst').innerHTML=L.map(x=>itemMov(x,mov.indexOf(x))).join('')};
   const load=async()=>{const ini=`${st.anio}-${String(st.mes).padStart(2,'0')}-01`;const fin=new Date(st.anio,st.mes,1);const fs=`${fin.getFullYear()}-${String(fin.getMonth()+1).padStart(2,'0')}-01`;
     $('#hSub').textContent=MESL[st.mes-1]+' de '+st.anio;const me=++cargando;
     const d=await q(sb.from('movimientos').select('*').gte('fecha',ini).lt('fecha',fs).order('fecha',{ascending:false}).order('id',{ascending:false}).limit(2000));if(me!==cargando)return;mov=d;desglose();extra();draw()};

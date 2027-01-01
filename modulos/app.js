@@ -378,14 +378,13 @@ async function inicio(){
     <div style="display:flex;gap:6px">${!ios?`<button class="btn pri sm" id="bInst" ${window.__bip?'':'hidden'}>Instalar</button>`:''}<button class="btn sm" id="bNoInst">✕</button></div></div></div>`;
   const xlsCard=`<div class="card xls"><div><b>📊 Excel ECONO</b><div class="muted">Tu Excel con todos los datos de la app a día de hoy</div></div><div class="xls-b"><button class="btn pri" id="bXls">⬇️ Descargar Excel</button><label class="btn sm ghost" style="cursor:pointer">Cambiar plantilla<input type="file" id="fXls" accept=".xlsx" hidden></label></div></div>`;
   const accesos=`<div class="accesos">${NAV.filter(n=>n[0]!=='inicio').map(([k,ic,t])=>`<a class="acc-t" href="#${k}"><span class="acc-i">${ic}</span><span>${esc(t)}</span></a>`).join('')}</div>`;
-  $('#view').innerHTML=`${inst}${avis}${accesos}${xlsCard}
-    <div class="card"><h3>Gastos de los últimos 12 meses</h3><div class="fig" id="figU"></div></div>`;
+  $('#view').innerHTML=`${inst}${avis}${accesos}${xlsCard}`;
   document.querySelectorAll('[data-cmpx]').forEach(b=>b.onclick=async e=>{e.stopPropagation();await q(sb.from('comparador_luz').update({visto:true}).eq('id',+b.dataset.cmpx));b.closest('.card').remove()});
   document.querySelectorAll('.cmpav').forEach(d=>d.onclick=()=>{st.lc=d.dataset.cc;save();location.hash='#luz'});
   $('#bXls').onclick=e=>descargaExcel(e.currentTarget);$('#fXls').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)subePlantilla(f)};
   document.querySelectorAll('[data-cv]').forEach(a=>a.onclick=()=>{st.cv=+a.dataset.cv;save()});{const bi=$('#bInst'),bn=$('#bNoInst');if(bn)bn.onclick=()=>{st.noInst=1;save();$('#cInst').remove()};
     const show=()=>{if(bi&&window.__bip){bi.hidden=false;$('#tInst').textContent='Se abrirá a pantalla completa, sin la barra de direcciones.'}};show();window.addEventListener('bip',show,{once:true});
-    if(bi)bi.onclick=async()=>{const e=window.__bip;if(!e)return;e.prompt();const r=await e.userChoice;window.__bip=null;if(r.outcome==='accepted')$('#cInst').remove()}}bars($('#figU'),ult,{color:'var(--acc)',dentro:'abajo',suf:' €',min:'y'});
+    if(bi)bi.onclick=async()=>{const e=window.__bip;if(!e)return;e.prompt();const r=await e.userChoice;window.__bip=null;if(r.outcome==='accepted')$('#cInst').remove()}}
 }
 const hoyL=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function itemMov(x,k){const c=CATS.find(c=>c.id===x.categoria_id);const cu=CTAS.find(c=>c.id===x.cuenta_id);
@@ -419,8 +418,10 @@ const now=new Date(),kNow=now.getFullYear()*100+now.getMonth()+1;
   const extra=()=>{const kSel=st.anio*100+st.mes;const tipo=id=>CATS.find(c=>c.id===id)?.tipo;
     const grupos={};mov.forEach(x=>{const c=CATS.find(c=>c.id===x.categoria_id);if(c?.tipo==='gasto'){const k=c.grupo||c.nombre;grupos[k]=(grupos[k]||0)-x.importe}});
     const top=Object.entries(grupos).sort((a,b)=>b[1]-a[1]).slice(0,8);const tmax=top[0]?.[1]||1;
-    const ult=Array.from({length:12},(_,k)=>{const d=new Date(st.anio,st.mes-12+k,1);const kk=d.getFullYear()*100+d.getMonth()+1;return {l:MES[d.getMonth()],v:RM[kk]?.g||0}});
-    $('#mExtra').innerHTML=`<div class="card"><h3>En qué se va ${kSel===kNow?'este mes':'en '+MESL[st.mes-1]}</h3>${top.map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><b>${eur(v)}</b></div><div class="bar acc" style="width:${(v/tmax*100).toFixed(1)}%"></div></div>`).join('')||'<p class="muted">No hay gastos apuntados.</p>'}</div>`};
+    const ult=Array.from({length:12},(_,k)=>{const d=new Date(st.anio,st.mes-12+k,1);const kk=d.getFullYear()*100+d.getMonth()+1;return {l:MES[d.getMonth()],y:MES[d.getMonth()]+' '+String(d.getFullYear()).slice(2),v:RM[kk]?.g||0}});
+    $('#mExtra').innerHTML=`<div class="card"><h3>En qué se va ${kSel===kNow?'este mes':'en '+MESL[st.mes-1]}</h3>${top.map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><b>${eur(v)}</b></div><div class="bar acc" style="width:${(v/tmax*100).toFixed(1)}%"></div></div>`).join('')||'<p class="muted">No hay gastos apuntados.</p>'}</div>
+     <div class="card"><h3>Gastos de los últimos 12 meses</h3><div class="fig" id="figMU"></div></div>`;
+    bars($('#figMU'),ult,{color:'var(--acc)',dentro:'abajo',suf:' €',min:'y'})};
   const OPEN=st.mdesG=st.mdesG||{};
   const desglose=()=>{const el=$('#mDes');if(!st.mdes){el.innerHTML='';car.querySelectorAll('.mc-more').forEach(b=>b.textContent='Ver desglose por categorías ▾');return}
     car.querySelectorAll('.mc-more').forEach(b=>b.textContent=+b.dataset.des===st.anio*100+st.mes?'Ocultar desglose ▴':'Ver desglose por categorías ▾');
